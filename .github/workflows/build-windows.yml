@@ -5,6 +5,7 @@ on:
   push:
     branches:
       - main
+      - 'fix/stability-*'
     paths:
       - '**.py'
       - 'requirements.txt'
@@ -33,6 +34,12 @@ jobs:
           python -m pip install --upgrade pip
           python -m pip install -r requirements.txt
           python -m pip install pyinstaller==6.11.1
+
+      - name: Regression tests
+        shell: powershell
+        run: |
+          python -m compileall -q .
+          python -m unittest discover -s tests -v
 
       - name: Startup smoke test
         shell: powershell
