@@ -24,6 +24,13 @@ class SearchMixin:
         self.rebuild_search_matches(text)
         self.highlight_search_keyword(text)
 
+    def invalidate_search_matches(self, note_id):
+        self.search_positions.pop(note_id, None)
+        self.search_indices.pop(note_id, None)
+        editor = self.open_editors.get(note_id)
+        if editor is not None:
+            editor.setExtraSelections([])
+
     def rebuild_search_matches(self, keyword=None):
         if keyword is None:
             keyword = self.search_box.text()
@@ -58,6 +65,8 @@ class SearchMixin:
             current_fmt.setForeground(QColor(10, 10, 10))
             current_index = self.search_indices.get(note_id, -1)
             for i, (start, end) in enumerate(positions):
+                if not (0 <= start <= end < editor.document().characterCount()):
+                    continue
                 cursor = QTextCursor(editor.document())
                 cursor.setPosition(start)
                 cursor.setPosition(end, QTextCursor.MoveMode.KeepAnchor)
@@ -75,6 +84,7 @@ class SearchMixin:
         note_id = editor.note_id
         if note_id not in self.search_positions:
             self.rebuild_search_matches(keyword)
+            self.highlight_search_keyword(keyword)
         positions = self.search_positions.get(note_id, [])
         return editor, note_id, positions
 
