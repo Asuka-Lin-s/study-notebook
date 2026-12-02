@@ -1,0 +1,124 @@
+import os
+import tempfile
+import unittest
+from pathlib import Path
+
+sandbox = tempfile.TemporaryDirectory()
+os.environ["APPDATA"] = sandbox.name
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+import app
+from widgets import NoteEditor
+from PySide6.QtWidgets import QApplication
+from PySide6.QtGui import QTextCursor
+from PySide6.QtCore import Qt
+from PySide6.QtTest import QTest
+from fold_fix import fold_break_level, clean_fold_breaks, make_fold_break_text
+from safe_storage import atomic_write_text, save_index_atomic, recover_index
+
+def blocks(editor):
+    b = editor.document().begin()
+    result = []
+    while b.isValid():
+        result.append(b)
+        b = b.next()
+    return result
+
+class FoldTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.qt = QApplication.instance() or QApplication([])
+
+    def setUp(self):
+        self.e = NoteEditor("test")
+        self.e.resize(360, 240)
+        self.e.show()
+        self.qt.processEvents()
+
+    def tearDown(self):
+        self.e.close()
+        self.e.deleteLater()
+        self.qt.processEvents()
+
+    def load(self, html):
+        self.e.setHtml(html)
+        self.e.set_folded_heading_keys([])
+        self.qt.processEvents()
+
+    def test_click_wrapped_body(self):
+        e = self.e
+        self.load("<h1>Parent</h1><h2>First</h2><p>hidden</p><h2>Second</h2><p>" + "wrapped words " * 30 + "</p>")
+        first, body = blocks(e)[1], blocks(e)[4]
+        e.toggle_heading_fold(first)
+        c = QTextCursor(body)
+        c.setPosition(body.position() + 80)
+        e.setTextCursor(c)
+        e.ensureCursorVisible()
+        self.qt.processEvents()
+        self.assertGreater(body.layout().lineCount(), 1)
+        QTest.mouseClick(e.viewport(), Qt.MouseButton.LeftButton, pos=e.cursorRect(c).center())
+        self.qt.processEvents()
+        self.assertEqual(e.textCursor().block(), body)
+        self.assertTrue(e.textCursor().block().isVisible())
+
+    def test_hidden_cursor(self):
+        e = self.e
+        self.load("<h1>Parent</h1><h2>Child</h2><p>Body</p><h1>Next</h1>")
+        head, child, body, _ = blocks(e)
+        e.setTextCursor(QTextCursor(body))
+        e.toggle_heading_fold(head)
+        self.assertFalse(child.isVisible())
+        self.assertFalse(body.isVisible())
+        self.assertTrue(e.textCursor().block().isVisible())
+        e.expand_all_headings()
+        self.assertTrue(body.isVisible())
+
+    def test_enter_preserves_next_heading(self):
+        e = self.e
+        self.load("<h1>Parent</h1><h2>One</h2><p>Body</p><h2>Two</h2><p>Next</p>")
+        one = blocks(e)[1]
+        e.toggle_heading_fold(one)
+        c = QTextCursor(one)
+        c.movePosition(QTextCursor.MoveOperation.EndOfBlock)
+        e.setTextCursor(c)
+        QTest.keyClick(e, Qt.Key.Key_Return)
+        self.qt.processEvents()
+        two = next(b for b in blocks(e) if b.text() == "Two")
+        self.assertEqual(e.heading_level(two), 2)
+        self.assertTrue(two.isVisible())
+        self.assertEqual(e.heading_level(e.textCursor().block()), 0)
+        self.assertTrue(e.textCursor().block().isVisible())
+        self.assertTrue(any(fold_break_level(b) for b in blocks(e)))
+
+    def test_marker_cleanup(self):
+        self.assertEqual(clean_fold_breaks("A\n" + make_fold_break_text(2) + "\nB"), "A\nB")
+
+    def test_insert_heading_keeps_fold(self):
+        e = self.e
+        self.load("<h1>Parent</h1><h2>First</h2><p>A</p><h2>Second</h2><p>B</p>")
+        second = blocks(e)[3]
+        e.toggle_heading_fold(second)
+        c = QTextCursor(blocks(e)[1])
+        c.movePosition(QTextCursor.MoveOperation.EndOfBlock)
+        c.insertBlock()
+        c.insertText("Inserted")
+        self.assertTrue(e.is_heading_folded(second))
+
+class StorageTests(unittest.TestCase):
+    def test_corrupt_index(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            index = root / "index.json"
+            notes = root / "notes"
+            notes.mkdir()
+            atomic_write_text(notes / "a.html", "<p>A</p>")
+            atomic_write_text(notes / "b.html", "<p>B</p>")
+            data = {"a": {"type": "note", "title": "Original"}}
+            save_index_atomic(index, data)
+            save_index_atomic(index, data)
+            atomic_write_text(index, "{broken")
+            recovered, flag = recover_index(index, notes)
+            self.assertTrue(flag)
+            self.assertEqual(recovered["a"]["title"], "Original")
+            self.assertIn("b", recovered)
+            self.assertTrue(list(root.glob("index.json.corrupt-*")))
+            self.assertEqual((notes / "a.html").read_text(encoding="utf-8"), "<p>A</p>")
