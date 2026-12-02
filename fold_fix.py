@@ -59,6 +59,7 @@ def _apply_fold_visibility(self):
         scroll = self.verticalScrollBar().value()
         horizontal = self.horizontalScrollBar().value()
         changed = False
+        self.refresh_fold_paths()
         active_levels = []
         block = doc.begin()
 
@@ -91,6 +92,7 @@ def _apply_fold_visibility(self):
 
             block = block.next()
 
+        self.remember_folded_blocks()
         if changed:
             doc.markContentsDirty(0, doc.characterCount())
             doc.documentLayout().documentSize()
