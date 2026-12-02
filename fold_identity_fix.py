@@ -6,38 +6,63 @@
 
 这样修改标题文字不会导致 key 改变，也就不会把折叠区域自动展开。
 """
+from PySide6.QtGui import QTextBlockUserData
 from widgets import NoteEditor
 from mixin_format import FormatMixin
 
 
-def _structural_heading_key(self, target_block):
-    if not target_block or not target_block.isValid():
-        return None
+class _FoldIdentity(QTextBlockUserData):
+    def __init__(self):
+        super().__init__()
+        self.folded = True
 
-    target_level = self.heading_level(target_block)
-    if target_level <= 0:
-        return None
 
-    # 记录 H1/H2/H3 在各自父层级中的序号。
+def _refresh_fold_paths(self, remap=False):
     counters = [0, 0, 0, 0]
+    paths = {}
+    folded = set()
     block = self.document().begin()
-
     while block.isValid():
         level = self.heading_level(block)
         if 1 <= level <= 3:
             counters[level] += 1
             for deeper in range(level + 1, 4):
                 counters[deeper] = 0
-
-            if block == target_block:
-                path = ".".join(str(counters[i]) for i in range(1, level + 1))
-                return "path|%d|%s" % (level, path)
-
-        if block == target_block:
-            break
+            key = "path|%d|%s" % (level, ".".join(str(counters[i]) for i in range(1, level + 1)))
+            paths[block.position()] = key
+            data = block.userData()
+            if isinstance(data, _FoldIdentity) and data.folded:
+                folded.add(key)
+        elif isinstance(block.userData(), _FoldIdentity):
+            block.userData().folded = False
         block = block.next()
+    self._heading_paths = paths
+    if remap and getattr(self, "_fold_identity_ready", False):
+        changed = folded != self.folded_heading_keys
+        self.folded_heading_keys = folded
+        return changed
+    return False
 
-    return None
+
+def _remember_folded_blocks(self):
+    block = self.document().begin()
+    while block.isValid():
+        folded = self._heading_paths.get(block.position()) in self.folded_heading_keys
+        data = block.userData()
+        if isinstance(data, _FoldIdentity):
+            data.folded = folded
+        elif folded:
+            block.setUserData(_FoldIdentity())
+        block = block.next()
+    self._fold_identity_ready = True
+
+
+def _structural_heading_key(self, target_block):
+    if not target_block or not target_block.isValid() or self.heading_level(target_block) <= 0:
+        return None
+    if not hasattr(self, "_heading_paths"):
+        self.refresh_fold_paths()
+    return self._heading_paths.get(target_block.position())
 
 
 def _legacy_heading_key(self, target_block):
@@ -61,6 +86,7 @@ def _legacy_heading_key(self, target_block):
 
 
 def _set_folded_heading_keys(self, keys):
+    self.refresh_fold_paths()
     incoming = set(str(k) for k in (keys or []))
     converted = {k for k in incoming if k.startswith("path|")}
 
@@ -98,6 +124,8 @@ def _attach_format_tracking(self, editor):
         editor._fold_keys_migrated = False
 
 
+NoteEditor.refresh_fold_paths = _refresh_fold_paths
+NoteEditor.remember_folded_blocks = _remember_folded_blocks
 NoteEditor.heading_key = _structural_heading_key
 NoteEditor.set_folded_heading_keys = _set_folded_heading_keys
 FormatMixin.attach_format_tracking = _attach_format_tracking
