@@ -5,6 +5,7 @@
 边界本身保存在富文本里，因此重新打开笔记后仍能知道：
 后面的正文已经不属于前面那个折叠块。
 """
+from PySide6.QtGui import QTextCursor
 from widgets import NoteEditor
 
 
@@ -17,6 +18,11 @@ _FOLD_BREAK_UNIT = "\u200c"
 def make_fold_break_text(level):
     level = max(1, min(3, int(level)))
     return _FOLD_BREAK_PREFIX + (_FOLD_BREAK_UNIT * level)
+
+
+def clean_fold_breaks(text):
+    markers = {make_fold_break_text(level) for level in (1, 2, 3)}
+    return "\n".join(line for line in text.split("\n") if line not in markers)
 
 
 def fold_break_level(block):
@@ -34,8 +40,12 @@ def fold_break_level(block):
 
 
 def _set_block_visible(block, visible):
-    block.setVisible(bool(visible))
-    block.setLineCount(1 if visible else 0)
+    visible = bool(visible)
+    if block.isVisible() == visible:
+        return False
+    block.setVisible(visible)
+    block.setLineCount(max(1, block.layout().lineCount()) if visible else 0)
+    return True
 
 
 def _apply_fold_visibility(self):
@@ -44,8 +54,13 @@ def _apply_fold_visibility(self):
 
     self._applying_fold_visibility = True
     try:
+        doc = self.document()
+        cursor = self.textCursor()
+        scroll = self.verticalScrollBar().value()
+        horizontal = self.horizontalScrollBar().value()
+        changed = False
         active_levels = []
-        block = self.document().begin()
+        block = doc.begin()
 
         while block.isValid():
             break_level = fold_break_level(block)
@@ -55,7 +70,7 @@ def _apply_fold_visibility(self):
                 while active_levels and active_levels[-1] >= break_level:
                     active_levels.pop()
                 # 边界只用于结构判断，本身完全不占一行。
-                _set_block_visible(block, False)
+                changed |= _set_block_visible(block, False)
                 block = block.next()
                 continue
 
@@ -66,18 +81,35 @@ def _apply_fold_visibility(self):
                     active_levels.pop()
 
                 hidden_by_parent = bool(active_levels)
-                _set_block_visible(block, not hidden_by_parent)
+                changed |= _set_block_visible(block, not hidden_by_parent)
 
                 key = self.heading_key(block)
                 if key in self.folded_heading_keys:
                     active_levels.append(level)
             else:
-                _set_block_visible(block, not bool(active_levels))
+                changed |= _set_block_visible(block, not bool(active_levels))
 
             block = block.next()
 
-        doc = self.document()
-        doc.markContentsDirty(0, doc.characterCount())
+        if changed:
+            doc.markContentsDirty(0, doc.characterCount())
+            doc.documentLayout().documentSize()
+            if not cursor.block().isVisible() or not doc.findBlock(cursor.anchor()).isVisible():
+                target = cursor.block()
+                while target.isValid() and not target.isVisible():
+                    target = target.previous()
+                if not target.isValid():
+                    target = doc.begin()
+                    while target.isValid() and not target.isVisible():
+                        target = target.next()
+                if target.isValid():
+                    replacement = QTextCursor(target)
+                    replacement.movePosition(QTextCursor.MoveOperation.EndOfBlock)
+                    self.setTextCursor(replacement)
+                    self.ensureCursorVisible()
+            else:
+                self.verticalScrollBar().setValue(scroll)
+                self.horizontalScrollBar().setValue(horizontal)
         self.viewport().update()
         if hasattr(self, "fold_gutter"):
             self.fold_gutter.update()
@@ -128,7 +160,8 @@ def _expand_for_position(self, position):
         if level > 0:
             while stack and stack[-1][0] >= level:
                 stack.pop()
-            stack.append((level, block))
+            if block != self.document().findBlock(position):
+                stack.append((level, block))
         block = block.next()
 
     for _, heading_block in stack:
