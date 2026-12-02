@@ -1,7 +1,9 @@
 # -*- coding: utf-8 -*-
 """把正文格式栏改成可停靠、可悬浮、可隐藏的 QToolBar。"""
 import json
-from PySide6.QtCore import Qt
+import base64
+from safe_storage import atomic_write_text
+from PySide6.QtCore import Qt, QByteArray
 from PySide6.QtWidgets import QToolBar, QLabel, QPushButton
 from config import SETTINGS_FILE
 from main_window import MainWindow
@@ -17,11 +19,11 @@ def _read_toolbar_state():
             data = json.loads(SETTINGS_FILE.read_text(encoding="utf-8"))
             return (
                 bool(data.get("format_toolbar_visible", True)),
-                bool(data.get("format_toolbar_floating", False)),
+                data.get("format_toolbar_state", ""),
             )
     except Exception:
         pass
-    return True, False
+    return True, ""
 
 
 def _save_settings_with_toolbar(self):
@@ -32,16 +34,16 @@ def _save_settings_with_toolbar(self):
         data = {}
         if SETTINGS_FILE.exists():
             data = json.loads(SETTINGS_FILE.read_text(encoding="utf-8"))
-        data["format_toolbar_visible"] = self.format_toolbar.isVisible()
+        data["format_toolbar_visible"] = not self.format_toolbar.isHidden()
         data["format_toolbar_floating"] = self.format_toolbar.isFloating()
-        SETTINGS_FILE.write_text(
-            json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8"
-        )
+        data["format_toolbar_state"] = base64.b64encode(bytes(self.saveState())).decode("ascii")
+        atomic_write_text(SETTINGS_FILE, json.dumps(data, ensure_ascii=False, indent=2))
     except Exception:
         pass
 
 
 def _floating_init(self, *args, **kwargs):
+    visible, saved_state = _read_toolbar_state()
     _original_init(self, *args, **kwargs)
 
     # 原来的固定格式栏只是控件容器；把控件迁移到 QToolBar 后移除它。
@@ -126,15 +128,19 @@ def _floating_init(self, *args, **kwargs):
     toolbar.visibilityChanged.connect(lambda _=False: self.save_settings())
     toolbar.topLevelChanged.connect(lambda _=False: self.save_settings())
 
-    visible, floating = _read_toolbar_state()
     format_btn.blockSignals(True)
     format_btn.setChecked(visible)
     format_btn.blockSignals(False)
     toolbar.setVisible(visible)
 
     # 恢复悬浮状态。位置由 Qt 自己选择，避免保存无效的屏幕坐标。
-    if floating:
-        toolbar.setFloating(True)
+    if saved_state:
+        try:
+            self.restoreState(QByteArray(base64.b64decode(saved_state, validate=True)))
+        except (ValueError, TypeError):
+            pass
+    toolbar.setVisible(visible)
+    format_btn.setChecked(visible)
 
     self.format_toolbar_toggle_action = toolbar.toggleViewAction()
 
