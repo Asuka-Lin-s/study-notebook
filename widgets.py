@@ -58,6 +58,7 @@ class FoldGutter(QWidget):
         super().__init__(editor)
         self.editor = editor
         self.setFixedWidth(self.WIDTH)
+        self.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         self.setCursor(Qt.CursorShape.PointingHandCursor)
         self.setToolTip("点击三角折叠 / 展开标题内容")
 
@@ -289,8 +290,10 @@ class NoteEditor(QTextEdit):
         if self._applying_fold_visibility:
             return
         # 编辑标题或在标题上方插入内容后，重新计算折叠范围。
-        if self.folded_heading_keys:
-            self.apply_fold_visibility()
+        remapped = self.refresh_fold_paths(remap=True) if hasattr(self, "refresh_fold_paths") else False
+        self.apply_fold_visibility()
+        if remapped:
+            self.fold_state_changed.emit()
         self.fold_gutter.update()
 
     def _position_fold_gutter(self):
