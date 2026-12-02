@@ -1,5 +1,6 @@
 # -*- coding: utf-8 -*-
 """HTML/TXT 导入；支持恢复本软件分类导出的目录层级。"""
+from safe_storage import atomic_write_text
 import re
 import json
 import html as html_lib
@@ -116,7 +117,7 @@ def _restore_tree_node(self, node, parent_id=None):
     note_html = node.get("html", "")
     if not isinstance(note_html, str):
         note_html = ""
-    self.note_path(note_id).write_text(note_html, encoding="utf-8")
+    atomic_write_text(self.note_path(note_id), note_html)
 
     folded = node.get("folded_headings", [])
     if isinstance(folded, list):
@@ -235,13 +236,13 @@ def _import_note_file(self):
 
             note_id = self.create_note_record(title, parent_id)
             content = _copy_local_html_images(self, content, source, note_id)
-            self.note_path(note_id).write_text(content, encoding="utf-8")
+            atomic_write_text(self.note_path(note_id), content)
         else:
             note_id = self.create_note_record(title, parent_id)
             text = _read_text_file(source)
             document = QTextDocument()
             document.setPlainText(text)
-            self.note_path(note_id).write_text(document.toHtml(), encoding="utf-8")
+            atomic_write_text(self.note_path(note_id), document.toHtml())
 
         self.notes_index[note_id]["preview"] = ""
         self.save_index()
