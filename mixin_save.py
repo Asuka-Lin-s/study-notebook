@@ -1,5 +1,6 @@
 # -*- coding: utf-8 -*-
 import time
+from safe_storage import atomic_write_text
 import re
 import base64
 import mimetypes
@@ -17,29 +18,38 @@ class SaveCaptureMixin:
     def save_note(self, note_id):
         editor = self.open_editors.get(note_id)
         if not editor or note_id not in self.notes_index:
-            return
+            return True
         try:
             html = editor.toHtml()
-            self.note_path(note_id).write_text(html, encoding="utf-8")
+            atomic_write_text(self.note_path(note_id), html)
             preview = editor.toPlainText().strip().replace("\n", " ")
             self.notes_index[note_id]["preview"] = preview[:600]
             self.notes_index[note_id]["modified"] = time.time()
-            self.save_index()
+            self.notes_index[note_id]["folded_headings"] = editor.folded_heading_keys_list()
+            if not self.save_index():
+                raise OSError("目录索引保存失败")
             self.status.setText("已自动保存  " + time.strftime("%H:%M:%S"))
+            return True
         except Exception as e:
             self.status.setText("保存失败")
             QMessageBox.warning(self, "保存失败", str(e))
+            return False
 
     def save_current_note(self):
         note_id = self.current_note_id()
         if note_id:
-            self.save_note(note_id)
+            if not self.save_note(note_id):
+                return False
             self.refresh_note_list()
+        return True
 
     def save_all_open_notes(self):
+        success = True
         for note_id in list(self.open_editors.keys()):
-            self.save_note(note_id)
-        self.refresh_note_list()
+            success = self.save_note(note_id) and success
+        if success:
+            self.refresh_note_list()
+        return success
 
     def standalone_html(self, editor):
         html = editor.toHtml()
@@ -91,7 +101,7 @@ class SaveCaptureMixin:
             if path.suffix.lower() == ".txt" or "纯文本" in selected_filter:
                 if path.suffix.lower() != ".txt":
                     path = path.with_suffix(".txt")
-                path.write_text(editor.toPlainText(), encoding="utf-8")
+                atomic_write_text(path, __import__("fold_fix").clean_fold_breaks(editor.toPlainText()))
             else:
                 if path.suffix.lower() not in (".html", ".htm"):
                     path = path.with_suffix(".html")
