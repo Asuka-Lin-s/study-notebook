@@ -3,7 +3,7 @@
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QTextCursor, QTextCharFormat, QTextBlockFormat, QFont
 from widgets import NoteEditor
-from fold_fix import make_fold_break_text
+from fold_fix import make_fold_break_text, fold_break_level
 
 
 _original_key_press = NoteEditor.keyPressEvent
@@ -14,6 +14,9 @@ def _fold_scope_end_block(editor, heading_block):
     level = editor.heading_level(heading_block)
     block = heading_block.next()
     while block.isValid():
+        boundary = fold_break_level(block)
+        if boundary and boundary <= level:
+            return block
         block_level = editor.heading_level(block)
         if block_level > 0 and block_level <= level:
             return block
@@ -49,22 +52,21 @@ def _insert_after_collapsed_scope(editor, heading_block, family, old_char_fmt):
 
     cursor = QTextCursor(doc)
     cursor.beginEditBlock()
-
-    if end_block.isValid():
-        # 在下一个同级/更高级标题之前插入：
-        # 边界块 + 新正文块，然后原标题继续保持原位。
+    body_format = QTextBlockFormat()
+    if end_block.isValid() and fold_break_level(end_block) == level:
         cursor.setPosition(end_block.position())
-        cursor.insertText(make_fold_break_text(level))
-        cursor.insertBlock()
-        body_cursor = QTextCursor(cursor)
+        cursor.movePosition(QTextCursor.MoveOperation.EndOfBlock)
     else:
-        # 折叠范围一直到文档末尾：在末尾追加边界块和正文块。
-        cursor.movePosition(QTextCursor.MoveOperation.End)
-        if cursor.position() > 0:
-            cursor.insertBlock()
+        if end_block.isValid():
+            previous = end_block.previous()
+            cursor.setPosition(previous.position())
+            cursor.movePosition(QTextCursor.MoveOperation.EndOfBlock)
+        else:
+            cursor.movePosition(QTextCursor.MoveOperation.End)
+        cursor.insertBlock(body_format, QTextCharFormat())
         cursor.insertText(make_fold_break_text(level))
-        cursor.insertBlock()
-        body_cursor = QTextCursor(cursor)
+    cursor.insertBlock(body_format, QTextCharFormat())
+    body_cursor = QTextCursor(cursor)
 
     cursor.endEditBlock()
     _apply_body_format(editor, body_cursor, family, old_char_fmt)
@@ -93,7 +95,7 @@ def _key_press_event(self, event):
         is_plain_enter
         and old_level > 0
         and not cursor_before.hasSelection()
-        and cursor_before.positionInBlock() == len(old_block.text())
+        and cursor_before.positionInBlock() == old_block.length() - 1
     )
 
     if at_heading_end and self.is_heading_folded(old_block):
