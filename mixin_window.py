@@ -1,5 +1,6 @@
 # -*- coding: utf-8 -*-
 import json
+from safe_storage import atomic_write_text
 import time
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QCursor, QGuiApplication
@@ -93,7 +94,7 @@ class WindowMixin:
                 elif self.edge == "top": y = g.top()
                 elif self.edge == "bottom": y = g.bottom() - self.height() + 1
             data = {"x":x,"y":y,"w":self.width(),"h":self.height(),"edge":self.edge,"always_on_top":self.titlebar.pin_btn.isChecked(),"last_note":self.current_note_id(),"splitter_sizes":self.splitter.sizes(),"sidebar_visible":self.sidebar.isVisible(),"sidebar_width":self._last_sidebar_width if not self.sidebar.isVisible() else (self.splitter.sizes()[0] if self.splitter.sizes() else 245)}
-            SETTINGS_FILE.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
+            atomic_write_text(SETTINGS_FILE, json.dumps(data, ensure_ascii=False, indent=2))
         except Exception:
             pass
 
@@ -125,4 +126,8 @@ class WindowMixin:
             pass
 
     def closeEvent(self, event):
-        self.save_all_open_notes(); self.save_settings(); event.accept()
+        if not self.save_all_open_notes():
+            event.ignore()
+            return
+        self.save_settings()
+        event.accept()
