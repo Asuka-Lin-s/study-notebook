@@ -122,7 +122,8 @@ def _embed_images(raw_html):
 def _plain_text_from_html(raw_html):
     doc = QTextDocument()
     doc.setHtml(raw_html or "")
-    return doc.toPlainText().strip()
+    from fold_fix import clean_fold_breaks
+    return clean_fold_breaks(doc.toPlainText()).strip()
 
 
 def _export_tree_node(self, entry_id):
