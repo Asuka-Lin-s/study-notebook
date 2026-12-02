@@ -11,6 +11,8 @@ ZIP 中按实际内容生成：
 """
 import base64
 import json
+import os
+from safe_storage import atomic_write_text
 import re
 import time
 import zipfile
@@ -216,12 +218,14 @@ def _create_backup(self, reason="manual", notify=False):
         return None
 
     self._backup_in_progress = True
+    partial_path = None
     try:
         # 先保存编辑器中尚未落盘的最新内容。
-        self.save_all_open_notes()
-        self.save_index()
+        if not self.save_all_open_notes() or not self.save_index():
+            raise OSError('保存笔记或索引失败，已取消备份')
 
         backup_path = _next_backup_path(directory)
+        partial_path = backup_path.with_suffix('.zip.tmp')
         created_at = time.strftime("%Y-%m-%d %H:%M:%S")
         category_files = []
         root_entries = _root_entries(self)
@@ -236,7 +240,7 @@ def _create_backup(self, reason="manual", notify=False):
             used_names.add("未分类.html".casefold())
 
         with zipfile.ZipFile(
-            backup_path,
+            partial_path,
             mode="w",
             compression=zipfile.ZIP_DEFLATED,
             compresslevel=6,
@@ -276,6 +280,8 @@ def _create_backup(self, reason="manual", notify=False):
                 json.dumps(info, ensure_ascii=False, indent=2).encode("utf-8"),
             )
 
+        os.replace(partial_path, backup_path)
+        partial_path = None
         self._last_backup_path = str(backup_path)
         self._last_backup_time = time.time()
         if hasattr(self, "status"):
@@ -296,6 +302,11 @@ def _create_backup(self, reason="manual", notify=False):
             QMessageBox.warning(self, "备份失败", str(exc))
         return None
     finally:
+        if partial_path is not None:
+            try:
+                partial_path.unlink(missing_ok=True)
+            except OSError:
+                pass
         self._backup_in_progress = False
 
 
@@ -411,9 +422,7 @@ def _save_settings_with_backup(self):
         data["backup_directory"] = str(
             getattr(self, "backup_directory", _default_backup_dir())
         )
-        SETTINGS_FILE.write_text(
-            json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8"
-        )
+        atomic_write_text(SETTINGS_FILE, json.dumps(data, ensure_ascii=False, indent=2))
     except Exception:
         pass
 
