@@ -2,6 +2,7 @@
 import json
 import time
 import uuid
+from safe_storage import atomic_write_text, recover_index, save_index_atomic
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QTreeWidgetItem, QMessageBox, QInputDialog, QMenu
 from config import NOTES_DIR, ASSETS_DIR, INDEX_FILE, SETTINGS_FILE, LEGACY_NOTE_FILE, clean_text_from_html
@@ -13,14 +14,9 @@ ENTRY_TYPE_ROLE = Qt.ItemDataRole.UserRole + 1
 
 class NotesMixin:
     def load_index(self):
-        self.notes_index = {}
-        if INDEX_FILE.exists():
-            try:
-                raw = json.loads(INDEX_FILE.read_text(encoding="utf-8"))
-                if isinstance(raw, dict):
-                    self.notes_index = raw
-            except Exception:
-                self.notes_index = {}
+        self.notes_index, recovered = recover_index(INDEX_FILE, NOTES_DIR)
+        if recovered:
+            QMessageBox.warning(self, "笔记索引恢复", "已尝试从备份及现有 HTML 恢复笔记，请检查目录。原损坏索引已保留。")
 
         normalized = {}
         for order, (entry_id, info) in enumerate(self.notes_index.items()):
@@ -62,9 +58,12 @@ class NotesMixin:
 
     def save_index(self):
         try:
-            INDEX_FILE.write_text(json.dumps(self.notes_index, ensure_ascii=False, indent=2), encoding="utf-8")
-        except Exception:
-            pass
+            save_index_atomic(INDEX_FILE, self.notes_index)
+            return True
+        except Exception as exc:
+            if hasattr(self, "status"):
+                self.status.setText("索引保存失败：" + str(exc))
+            return False
 
     def migrate_legacy_note(self):
         if any(v.get("type", "note") == "note" for v in self.notes_index.values()):
@@ -74,7 +73,7 @@ class NotesMixin:
                 html = LEGACY_NOTE_FILE.read_text(encoding="utf-8")
                 if clean_text_from_html(html):
                     note_id = self.create_note_record("旧版便签")
-                    self.note_path(note_id).write_text(html, encoding="utf-8")
+                    atomic_write_text(self.note_path(note_id), html)
                     self.notes_index[note_id]["preview"] = clean_text_from_html(html)[:180]
                     self.save_index()
             except Exception:
@@ -114,7 +113,7 @@ class NotesMixin:
             "modified": now,
             "preview": "",
         }
-        self.note_path(note_id).write_text("", encoding="utf-8")
+        atomic_write_text(self.note_path(note_id), "")
         self.save_index()
         return note_id
 
@@ -439,7 +438,8 @@ class NotesMixin:
         for i in range(self.tabs.count() - 1, -1, -1):
             widget = self.tabs.widget(i)
             if isinstance(widget, NoteEditor) and widget.note_id != note_id:
-                self.close_tab(i, save_first=True)
+                if self.close_tab(i, save_first=True) is False:
+                    return
         self.open_note(note_id)
 
     def open_note(self, note_id):
@@ -457,9 +457,12 @@ class NotesMixin:
                 html = path.read_text(encoding="utf-8")
                 if html:
                     editor.setHtml(html)
-        except Exception:
-            pass
+        except Exception as exc:
+            editor.deleteLater()
+            QMessageBox.warning(self, "打开笔记失败", str(exc))
+            return
         editor.textChanged.connect(self.schedule_save)
+        editor.textChanged.connect(lambda nid=note_id: self.invalidate_search_matches(nid))
         editor.image_inserted.connect(self.schedule_save)
         self.attach_format_tracking(editor)
         self.open_editors[note_id] = editor
@@ -477,13 +480,14 @@ class NotesMixin:
             self.tabs.removeTab(index)
             return
         note_id = widget.note_id
-        if save_first:
-            self.save_note(note_id)
+        if save_first and not self.save_note(note_id):
+            return False
         self.open_editors.pop(note_id, None)
         self.search_positions.pop(note_id, None)
         self.search_indices.pop(note_id, None)
         self.tabs.removeTab(index)
         widget.deleteLater()
+        return True
 
     def sync_list_selection_to_tab(self, index):
         widget = self.tabs.widget(index)
