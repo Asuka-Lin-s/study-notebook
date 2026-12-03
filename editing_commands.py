@@ -187,5 +187,11 @@ def collapse_all(window):
 def set_outline(window, level):
     e = window.current_editor()
     if e is not None:
+        b = e.document().begin()
+        while b.isValid() and not (0 < e.heading_level(b) <= level):
+            b = b.next()
+        if not b.isValid():
+            window.status.setText("当前笔记没有符合该层级的标题")
+            return
         e.set_outline_mode(level)
         window.status.setText("大纲浏览：显示 H1–H%d；Ctrl+Alt+] 退出" % level)
