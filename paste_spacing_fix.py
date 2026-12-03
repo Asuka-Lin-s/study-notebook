@@ -2,7 +2,7 @@
 """粘贴富文本时统一段落行距和段前/段后，避免网页/Word样式把行距带乱。"""
 from PySide6.QtGui import QTextCursor, QTextBlockFormat
 from widgets import NoteEditor
-from paragraph_spacing import set_spacing
+from paragraph_spacing import set_spacing, compact_borderless_tables
 from fold_fix import fold_break_level
 
 
@@ -54,7 +54,13 @@ def _insert_from_mime_data(self, source):
 
     # 无论来源是网页、Word、其他富文本编辑器还是普通文本，
     # 只规范新粘贴区域的段落间距，不碰字符级字体/颜色/粗体等格式。
-    _normalize_block_spacing(self, insert_start, insert_end)
+    transaction = QTextCursor(self.document())
+    transaction.beginEditBlock()
+    try:
+        _normalize_block_spacing(self, insert_start, insert_end)
+        compact_borderless_tables(self, insert_start, insert_end)
+    finally:
+        transaction.endEditBlock()
     self.apply_fold_visibility()
     self.viewport().update()
 
