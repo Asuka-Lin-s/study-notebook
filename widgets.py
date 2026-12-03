@@ -153,6 +153,26 @@ class NoteEditor(QTextEdit):
         self.cursorPositionChanged.connect(self.fold_gutter.update)
         self._position_fold_gutter()
 
+        # Display overlays are separate from persisted document formatting.
+        self._search_selections = []
+        from quote_aid import QuoteAid
+        self.quote_aid = QuoteAid(self)
+
+    def setExtraSelections(self, selections):
+        # Existing search code continues to use its normal API. Keep its
+        # highlights independently of the quote-aid display layer.
+        self._search_selections = list(selections)
+        self.apply_extra_selection_layers()
+
+    def apply_extra_selection_layers(self):
+        search = getattr(self, "_search_selections", [])
+        aid = getattr(self, "quote_aid", None)
+        quotes = aid.selections if aid is not None and aid.enabled else []
+        QTextEdit.setExtraSelections(self, search + quotes)
+
+    def set_quote_aid_enabled(self, enabled):
+        self.quote_aid.set_enabled(enabled)
+
     # ---------- 标题折叠 ----------
     def heading_level(self, block):
         if not block or not block.isValid():
