@@ -77,6 +77,8 @@ def validate(mapping):
         seq = QKeySequence.fromString(str(raw), PORTABLE)
         value = seq.toString(PORTABLE)
         if not raw:
+            if key == 'focus':
+                raise ValueError('全屏专注模式必须保留退出快捷键')
             continue
         if not value or seq.count() != 1:
             raise ValueError(label + "：仅支持单组有效快捷键")
@@ -161,7 +163,7 @@ def goto_heading(w):
         level = e.heading_level(b)
         if level:
             entries.append(("  " * (level - 1) + "H%d  %s" % (level, b.text()), b.position()))
-        elif b.text().strip():
+        elif b.text().strip() and not edit.fold_break_level(b):
             entries.append(("段落 %d  %s" % (b.blockNumber() + 1, b.text()[:60]), b.position()))
         b = b.next()
     d = Picker(w, "跳转到标题或段落", entries)
@@ -320,12 +322,13 @@ class ShortcutManager(QObject):
         if e is None or focus is None or not (focus is e or e.isAncestorOf(focus)):
             return False
         key = QKeySequence(event.keyCombination()).toString(PORTABLE)
-        command = next((k for k in EDITOR_IDS if self.mapping[k] and canonical(self.mapping[k]) == key), None)
-        if command is None:
+        command = next((k for k in self.mapping if self.mapping[k] and canonical(self.mapping[k]) == key), None)
+        # Suppress the old managed native editing keys if they were remapped.
+        if command is None and key not in {canonical(DEFAULTS[k]) for k in EDITOR_IDS}:
             return False
         if event.type() == QEvent.Type.ShortcutOverride:
             event.accept()
-        else:
+        elif command is not None:
             self.invoke(command)
         return True
 
