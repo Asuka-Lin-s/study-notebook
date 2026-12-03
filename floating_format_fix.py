@@ -27,6 +27,8 @@ def _read_toolbar_state():
 
 
 def _save_settings_with_toolbar(self):
+    if getattr(self, '_focus_mode_state', None) is not None:
+        return
     _original_save_settings(self)
     if not hasattr(self, "format_toolbar"):
         return
