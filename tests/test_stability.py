@@ -264,6 +264,53 @@ class FoldTests(unittest.TestCase):
         c.insertText("Inserted")
         self.assertTrue(e.is_heading_folded(second))
 
+class InterfaceTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.qt = QApplication.instance() or QApplication([])
+
+    def test_responsive_file_actions_and_sidebar_rail(self):
+        w = app.MainWindow()
+        w.backup_on_close = False
+        w.backup_timer.stop()
+        try:
+            w.show()
+            w.resize(1300, 700)
+            self.qt.processEvents()
+            t = w.titlebar
+            self.assertEqual(len(t._responsive_actions), 4)
+            self.assertTrue(all(not b.isHidden() and b.isEnabled()
+                                for _, b in t._responsive_actions))
+            self.assertTrue(t.more_btn.isHidden())
+            w.resize(430, 500)
+            self.qt.processEvents()
+            hidden = [(a, b) for a, b in t._responsive_actions if b.isHidden()]
+            self.assertTrue(hidden)
+            self.assertFalse(t.more_btn.isHidden())
+            self.assertTrue(all(a in t.more_menu.actions() for a, _ in hidden))
+            w.resize(1300, 700)
+            self.qt.processEvents()
+            self.assertTrue(all(not b.isHidden() and b.isEnabled()
+                                for _, b in t._responsive_actions))
+            t.sidebar_btn.setChecked(True)
+            w.sidebar_rail.click()
+            self.assertTrue(w.sidebar.isHidden())
+            self.assertFalse(t.sidebar_btn.isChecked())
+            self.assertEqual(w.sidebar_rail.arrowType(), Qt.ArrowType.RightArrow)
+            w.sidebar_rail.click()
+            self.assertFalse(w.sidebar.isHidden())
+            self.assertTrue(t.sidebar_btn.isChecked())
+            self.assertEqual(w.sidebar_rail.arrowType(), Qt.ArrowType.LeftArrow)
+            t.format_btn.setChecked(False)
+            self.assertTrue(w.format_toolbar.isHidden())
+            t.format_btn.setChecked(True)
+            self.assertFalse(w.format_toolbar.isHidden())
+        finally:
+            w.close()
+            w.deleteLater()
+            self.qt.processEvents()
+
+
 class StorageTests(unittest.TestCase):
     def test_corrupt_index(self):
         with tempfile.TemporaryDirectory() as temp:
