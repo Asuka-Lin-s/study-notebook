@@ -77,7 +77,7 @@ class FormatMixin:
 
     def apply_heading_level(self, level):
         editor = self.current_editor()
-        if not editor:
+        if not editor or editor.isReadOnly():
             return
 
         try:
@@ -128,7 +128,7 @@ class FormatMixin:
     # ---------- 字体 / 字号 / 颜色 ----------
     def _merge_character_format(self, fmt):
         editor = self.current_editor()
-        if not editor:
+        if not editor or editor.isReadOnly():
             return
 
         cursor = editor.textCursor()
@@ -164,7 +164,7 @@ class FormatMixin:
 
     def choose_text_color(self):
         editor = self.current_editor()
-        if not editor:
+        if not editor or editor.isReadOnly():
             return
         current = editor.textColor()
         if not current.isValid():
