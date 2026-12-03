@@ -619,11 +619,13 @@ class TitleBar(QWidget):
         super().__init__(window)
         self.window = window
         self.drag_offset = None
+        self._responsive_actions = []
         self.setFixedHeight(40)
         self.setStyleSheet(
-            "QWidget { background: #ececec; } "
-            "QPushButton { border: none; padding: 5px 9px; background: transparent; color: #333; } "
-            "QPushButton:hover { background: #dcdcdc; } "
+            "QWidget { background: #f3f5f8; } "
+            "QPushButton { border: none; border-radius: 5px; padding: 5px 7px; background: transparent; color: #344054; } "
+            "QPushButton:hover { background: #e2e8f0; } "
+            "QPushButton:checked { background: #dce8f7; color: #254f85; } "
             "QPushButton#closeButton:hover { background: #e81123; color: white; }"
         )
         layout = QHBoxLayout(self)
@@ -656,6 +658,68 @@ class TitleBar(QWidget):
         self.pin_btn.toggled.connect(window.set_always_on_top)
         self.min_btn.clicked.connect(window.showMinimized)
         self.close_btn.clicked.connect(window.close)
+
+    def install_responsive_file_actions(self):
+        """Keep file commands visible whenever the title bar has room."""
+        menu = self.more_menu
+        layout = self.layout()
+        actions = (
+            (self.import_menu_action, "导入"),
+            (self.export_menu_action, "导出"),
+            (self.window.backup_now_action, "备份"),
+            (self.window.backup_settings_action, "备份设置"),
+        )
+        for action, label in actions:
+            button = QPushButton(label, self)
+            button.setToolTip(action.text())
+            button.clicked.connect(lambda checked=False, a=action: a.trigger())
+            action.changed.connect(lambda a=action, b=button: b.setEnabled(a.isEnabled()))
+            button.setEnabled(action.isEnabled())
+            layout.insertWidget(layout.indexOf(self.more_btn), button)
+            button.hide()
+            self._responsive_actions.append((action, button))
+        self.update_file_action_visibility()
+
+    def update_file_action_visibility(self):
+        if not self._responsive_actions:
+            return
+        layout = self.layout()
+        margins = layout.contentsMargins()
+        optional = [button for _, button in self._responsive_actions]
+        fixed = []
+        for i in range(layout.count()):
+            widget = layout.itemAt(i).widget()
+            if widget is not None and widget not in optional and widget is not self.more_btn and not widget.isHidden():
+                fixed.append(widget)
+        spacing = max(0, layout.spacing())
+        total = margins.left() + margins.right() + sum(w.sizeHint().width() for w in fixed)
+        total += spacing * max(0, len(fixed) - 1)
+        widths = [w.sizeHint().width() + spacing for w in optional]
+        # Leave a little slack for font/DPI rounding and the drag area.
+        available = self.width() - total - 12
+        if sum(widths) <= available:
+            count = len(optional)
+        else:
+            available -= self.more_btn.sizeHint().width() + spacing
+            count = 0
+            for width in widths:
+                if width > available:
+                    break
+                available -= width
+                count += 1
+        for i, (action, button) in enumerate(self._responsive_actions):
+            shown = i < count
+            button.setVisible(shown)
+            action.setVisible(not shown)
+        for action in self.more_menu.actions():
+            if action.isSeparator():
+                # Separator only makes sense when both groups are in the menu.
+                action.setVisible(count == 0)
+        self.more_btn.setVisible(count < len(optional))
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        self.update_file_action_visibility()
 
     def mousePressEvent(self, event):
         if event.button() == Qt.MouseButton.LeftButton:
