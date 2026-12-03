@@ -46,6 +46,55 @@ class FoldTests(unittest.TestCase):
         self.e.set_folded_heading_keys([])
         self.qt.processEvents()
 
+    def test_quote_aid_directions_pairing_and_non_destructive_overlays(self):
+        from quote_aid import scan_quotes, COLORS, WARNING
+        from PySide6.QtGui import QColor, QTextCharFormat
+        from PySide6.QtWidgets import QTextEdit
+        e = self.e
+        # Emoji exercises Qt UTF-16 positions, not Python character offsets.
+        rows = scan_quotes([(0, "😀“甲‘乙’丙”"), (20, "”错“"), (30, '"English" don’t')])
+        self.assertEqual(rows[0], (2, "left", False))
+        self.assertEqual([x[1:] for x in rows], [
+            ("left", False), ("left", False), ("right", False), ("right", False),
+            ("right", True), ("left", True), ("straight", False), ("straight", False),
+        ])
+        self.load("<p>😀“甲</p><h2>折叠</h2><p>乙”</p><h2>其他</h2><p>”错“</p><p>English &quot;quote&quot;</p>")
+        heading = next(b for b in blocks(e) if b.text() == "折叠")
+        e.toggle_heading_fold(heading)
+        html = e.toHtml()
+        plain = e.toPlainText()
+        e.document().setModified(False)
+        cursor = e.textCursor()
+        undo_steps = e.document().availableUndoSteps()
+        e.quote_aid.refresh()
+        self.assertEqual(e.quote_aid.suspect_count, 2)
+        self.assertEqual(e.quote_aid.straight_count, 2)
+        marked = e.quote_aid.selections
+        self.assertEqual([x.cursor.selectedText() for x in marked], ["“", "”", "”", "“", '"', '"'])
+        self.assertEqual(marked[0].format.foreground().color(), QColor(COLORS["left"]))
+        self.assertEqual(marked[1].format.foreground().color(), QColor(COLORS["right"]))
+        self.assertEqual(marked[2].format.underlineColor(), QColor(WARNING))
+        self.assertEqual(marked[2].format.underlineStyle(), QTextCharFormat.UnderlineStyle.WaveUnderline)
+        search = QTextEdit.ExtraSelection()
+        search.cursor = e.document().find("甲")
+        search.format.setBackground(QColor("yellow"))
+        e.setExtraSelections([search])
+        self.assertEqual(len(e.extraSelections()), len(marked) + 1)
+        e.set_quote_aid_enabled(False)
+        self.assertEqual(len(e.extraSelections()), 1)
+        e.set_quote_aid_enabled(True)
+        self.assertEqual(len(e.extraSelections()), len(marked) + 1)
+        self.assertEqual(e.toHtml(), html)
+        self.assertEqual(e.toPlainText(), plain)
+        self.assertEqual(e.textCursor().position(), cursor.position())
+        self.assertEqual(e.document().availableUndoSteps(), undo_steps)
+        self.assertFalse(e.document().isModified())
+        e.setExtraSelections([])
+        e.setPlainText("“完整”")
+        QTest.qWait(180)
+        self.assertEqual(e.quote_aid.suspect_count, 0)
+        self.assertEqual(len(e.extraSelections()), 2)
+
     def test_fold_gutter_wheel_scrolls_document(self):
         e = self.e
         self.load("".join("<h2>Section %d</h2><p>Body %d</p>" % (i, i)
@@ -447,6 +496,35 @@ class InterfaceTests(unittest.TestCase):
             w.close()
             w.deleteLater()
             self.qt.processEvents()
+
+    def test_quote_aid_preference_and_status_button(self):
+        from quote_aid import read_enabled, write_enabled
+        old = read_enabled()
+        write_enabled(True)
+        w = app.MainWindow()
+        w.backup_on_close = False
+        w.backup_timer.stop()
+        try:
+            nid = w.create_note_record("Quote aid regression")
+            w.open_note_exclusive(nid)
+            w.show()
+            self.qt.processEvents()
+            e = w.current_editor()
+            e.setPlainText("”测试")
+            e.quote_aid.refresh()
+            self.assertTrue(w.quote_aid_btn.isVisible())
+            self.assertIn("1", w.quote_aid_btn.text())
+            w.quote_aid_btn.click()
+            self.assertFalse(e.quote_aid.enabled)
+            self.assertFalse(read_enabled())
+            w.quote_aid_btn.click()
+            self.assertTrue(e.quote_aid.enabled)
+            self.assertTrue(read_enabled())
+        finally:
+            w.close()
+            w.deleteLater()
+            self.qt.processEvents()
+            write_enabled(old)
 
     def test_shortcut_help_matches_active_registry(self):
         from shortcut_manager import DEFAULTS, SPECS
