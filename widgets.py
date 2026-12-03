@@ -709,14 +709,24 @@ class TitleBar(QWidget):
                     break
                 available -= width
                 count += 1
+        if getattr(self, "_visible_file_count", None) == count:
+            return
+        self._visible_file_count = count
+        # Removing an action from a menu (rather than hiding the QAction)
+        # keeps it enabled and triggerable from the corresponding button.
+        menu = self.more_menu
+        if not hasattr(self, "_file_menu_separator"):
+            self._file_menu_separator = next(
+                (a for a in menu.actions() if a.isSeparator()), None)
+        for action in list(menu.actions()):
+            menu.removeAction(action)
         for i, (action, button) in enumerate(self._responsive_actions):
             shown = i < count
             button.setVisible(shown)
-            action.setVisible(not shown)
-        for action in self.more_menu.actions():
-            if action.isSeparator():
-                # Separator only makes sense when both groups are in the menu.
-                action.setVisible(count == 0)
+            if not shown:
+                if i == 2 and count < 2 and self._file_menu_separator is not None:
+                    menu.addAction(self._file_menu_separator)
+                menu.addAction(action)
         self.more_btn.setVisible(count < len(optional))
 
     def resizeEvent(self, event):
