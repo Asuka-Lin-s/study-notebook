@@ -305,11 +305,8 @@ def _init_with_file_menu(self, *args, **kwargs):
     self.titlebar.import_menu_action = import_menu_action
     self.titlebar.export_menu_action = export_menu_action
 
-    import_action = QAction(self)
-    import_action.setShortcut(QKeySequence("Ctrl+Shift+I"))
-    import_action.triggered.connect(self.import_note_file)
-    self.addAction(import_action)
-    self.import_note_action = import_action
+    # The central registry owns this shortcut; avoid a second QAction.
+    self.import_note_action = self.shortcut_manager.actions["import"]
 
 
 MainWindow.__init__ = _init_with_file_menu
