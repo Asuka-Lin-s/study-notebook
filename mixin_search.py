@@ -10,11 +10,12 @@ class SearchMixin:
         self.search_box.setFocus()
         self.search_box.selectAll()
 
-    def show_find_dialog(self):
+    def show_find_dialog(self, replace=False):
         from find_dialog import FindDialog
         if not hasattr(self, "find_dialog"):
             self.find_dialog = FindDialog(self)
             self.tabs.currentChanged.connect(lambda _: self.find_dialog.request_refresh())
+        self.find_dialog.set_replace_mode(replace)
         self.find_dialog.open_for_editor()
 
     def shortcut_previous_match(self):
