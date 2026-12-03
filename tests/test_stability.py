@@ -269,6 +269,71 @@ class InterfaceTests(unittest.TestCase):
     def setUpClass(cls):
         cls.qt = QApplication.instance() or QApplication([])
 
+    def test_f3_find_dialog_selection_and_empty_input(self):
+        w = app.MainWindow()
+        w.backup_on_close = False
+        w.backup_timer.stop()
+        try:
+            note_id = w.create_note_record("Find regression")
+            w.open_note_exclusive(note_id)
+            w.show()
+            self.qt.processEvents()
+            e = w.current_editor()
+            e.setHtml("<h2>First</h2><p>关键词 first</p>"
+                      "<h2>Second</h2><p>关键词 second</p>")
+            e.set_folded_heading_keys([])
+            headings = [b for b in blocks(e) if e.heading_level(b) == 2]
+            e.toggle_heading_fold(headings[1])
+            w.titlebar.sidebar_btn.setChecked(False)
+            self.assertTrue(w.sidebar.isHidden())
+            original_sidebar_query = w.search_box.text()
+            first = e.document().find("关键词")
+            e.setTextCursor(first)
+            self.assertEqual(w.find_action.shortcut().toString(), "F3")
+            w.find_action.trigger()
+            self.qt.processEvents()
+            d = w.find_dialog
+            self.assertTrue(d.isVisible())
+            self.assertEqual(d.input.text(), "关键词")
+            self.assertEqual(len(d.matches(e)), 2)
+            self.assertEqual(w.search_box.text(), original_sidebar_query)
+            self.assertTrue(w.sidebar.isHidden())
+
+            # Enter locates the next occurrence, including a folded section.
+            QTest.keyClick(d.input, Qt.Key.Key_Return)
+            self.qt.processEvents()
+            self.assertEqual(e.textCursor().selectedText(), "关键词")
+            self.assertGreater(e.textCursor().selectionStart(), first.selectionStart())
+            self.assertTrue(e.textCursor().block().isVisible())
+            self.assertFalse(e.is_heading_folded(headings[1]))
+            QTest.keyClick(d.input, Qt.Key.Key_Return, Qt.KeyboardModifier.ShiftModifier)
+            self.assertEqual(e.textCursor().selectionStart(), first.selectionStart())
+            QTest.keyClick(d.input, Qt.Key.Key_Escape)
+            self.qt.processEvents()
+            self.assertFalse(d.isVisible())
+
+            # An unselected cursor must not reuse the previous query.
+            cursor = e.textCursor()
+            cursor.clearSelection()
+            e.setTextCursor(cursor)
+            w.find_action.trigger()
+            self.qt.processEvents()
+            self.assertTrue(d.isVisible())
+            self.assertEqual(d.input.text(), "")
+            self.assertFalse(d.next_btn.isEnabled())
+            self.assertEqual(w.search_box.text(), original_sidebar_query)
+            d.input.setText("second")
+            self.assertEqual(len(d.matches(e)), 1)
+            d.next_match()
+            self.assertEqual(e.textCursor().selectedText(), "second")
+            d.reject()
+        finally:
+            if hasattr(w, "find_dialog"):
+                w.find_dialog.close()
+            w.close()
+            w.deleteLater()
+            self.qt.processEvents()
+
     def test_responsive_file_actions_and_sidebar_rail(self):
         w = app.MainWindow()
         w.backup_on_close = False
