@@ -451,6 +451,8 @@ class NotesMixin:
                 self.tabs.setCurrentIndex(idx)
             return
         editor = NoteEditor(note_id)
+        editor.set_quote_aid_enabled(self.quote_aid_btn.isChecked())
+        editor.quote_aid.updated.connect(self.sync_quote_aid_button)
         try:
             path = self.note_path(note_id)
             if path.exists():
