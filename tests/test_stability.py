@@ -14,7 +14,8 @@ from PySide6.QtCore import Qt, QPoint
 from PySide6.QtTest import QTest
 from fold_fix import fold_break_level, clean_fold_breaks, make_fold_break_text
 from safe_storage import atomic_write_text, save_index_atomic, recover_index
-from paragraph_spacing import apply_spacing, all_blocks, ParagraphSpacingDialog
+from paragraph_spacing import (apply_spacing, all_blocks, ParagraphSpacingDialog,
+                               repair_fold_spacing, tables_in_frame)
 
 def blocks(editor):
     b = editor.document().begin()
@@ -136,6 +137,56 @@ class FoldTests(unittest.TestCase):
         self.assertEqual(f.bottomMargin(), 4)
         # Qt can serialize single spacing as a default line-height.
         self.assertIn(f.lineHeight(), (0, 100))
+
+    def test_folded_table_spacing_repair(self):
+        e = self.e
+        def table(rows):
+            return ('<table border="0" cellspacing="2" cellpadding="0" '
+                    'style="margin:0px">' +
+                    "".join("<tr><td><p style='margin:0px'>A</p></td>"
+                            "<td><p style='margin:0px'>B</p></td></tr>"
+                            for _ in range(rows)) + "</table>")
+        # Synthetic fixture: same row counts as the reported layout,
+        # no user text. Mix tables, nested headings and lists.
+        self.load("<h1>Profile</h1>"
+                  "<h2><span style='font-size:11pt'>One</span></h2>" + table(10) +
+                  "<h2>Two</h2>" + table(6) +
+                  "<h2>Three</h2><h3>Child</h3><ul><li>Item</li></ul>"
+                  "<h2>Four</h2><ol><li>Item</li></ol>"
+                  "<h2>Five</h2>" + table(6) +
+                  "<h2>Six</h2><p>End</p>")
+        headings = [b for b in blocks(e) if e.heading_level(b) == 2]
+        self.assertEqual(len(headings), 6)
+        tables = list(tables_in_frame(e.document().rootFrame()))
+        self.assertEqual([t.rows() for t in tables], [10, 6, 6])
+        before = e.toPlainText()
+        for h in headings:
+            e.toggle_heading_fold(h)
+        keys = set(e.folded_heading_keys)
+        e.document().documentLayout().documentSize()
+        self.qt.processEvents()
+        old_heights = [e.document().documentLayout().frameBoundingRect(t).height() for t in tables]
+        self.assertEqual(repair_fold_spacing(e), 3)
+        self.qt.processEvents()
+        layout = e.document().documentLayout()
+        layout.documentSize()
+        new_heights = [layout.frameBoundingRect(t).height() for t in tables]
+        self.assertTrue(all(h <= 2.0 for h in new_heights), (old_heights, new_heights))
+        self.assertEqual(e.toPlainText(), before)
+        self.assertEqual(e.folded_heading_keys, keys)
+        self.assertTrue(all(t.format().cellSpacing() == 0 for t in tables))
+        for h in headings:
+            c = QTextCursor(h)
+            c.movePosition(QTextCursor.MoveOperation.NextCharacter)
+            self.assertEqual(c.charFormat().fontPointSize(), 16.0)
+        e.expand_all_headings()
+        self.assertEqual(e.toPlainText(), before)
+        self.assertEqual([t.rows() for t in tables], [10, 6, 6])
+        self.assertTrue(all(layout.frameBoundingRect(t).height() > 2 for t in tables))
+        html = e.toHtml()
+        self.load(html)
+        self.assertEqual(e.toPlainText(), before)
+        self.assertEqual([t.rows() for t in tables_in_frame(e.document().rootFrame())], [10, 6, 6])
 
     def test_hidden_cursor(self):
         e = self.e
