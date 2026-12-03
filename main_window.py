@@ -216,6 +216,28 @@ class MainWindow(SearchMixin, NotesMixin, SaveCaptureMixin, WindowMixin, FormatM
         self.status.setStyleSheet("color: #777; font-size: 12px;")
         bottom_layout.addWidget(self.status)
         bottom_layout.addStretch()
+        from quote_aid import read_enabled, LEGEND
+        self.quote_aid_btn = QPushButton("引号辅助", bottom)
+        self.quote_aid_btn.setObjectName("quoteAidButton")
+        self.quote_aid_btn.setCheckable(True)
+        self.quote_aid_btn.setChecked(read_enabled())
+        self.quote_aid_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.quote_aid_btn.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.quote_aid_btn.setToolTip(LEGEND)
+        self.quote_aid_btn.setStyleSheet("""
+            QPushButton#quoteAidButton {
+                border: none; background: transparent;
+                color: #64748b; padding: 2px 7px; font-size: 12px;
+            }
+            QPushButton#quoteAidButton:checked {
+                background: #e6edf6; border-radius: 4px; color: #254f85;
+            }
+            QPushButton#quoteAidButton:hover {
+                background: #dbe7f5; border-radius: 4px;
+            }
+        """)
+        self.quote_aid_btn.toggled.connect(self.toggle_quote_aid)
+        bottom_layout.addWidget(self.quote_aid_btn)
         self.shortcut_help_btn = QPushButton("快捷键说明", bottom)
         self.shortcut_help_btn.setObjectName("shortcutHelpButton")
         self.shortcut_help_btn.setCursor(Qt.CursorShape.PointingHandCursor)
@@ -265,6 +287,7 @@ class MainWindow(SearchMixin, NotesMixin, SaveCaptureMixin, WindowMixin, FormatM
         self.tabs.currentChanged.connect(self.sync_list_selection_to_tab)
         self.tabs.currentChanged.connect(self.sync_heading_combo)
         self.tabs.currentChanged.connect(self.sync_text_format_controls)
+        self.tabs.currentChanged.connect(self.sync_quote_aid_button)
 
         self.heading_combo.activated.connect(self.apply_heading_level)
         self.font_combo.currentFontChanged.connect(self.apply_font_family)
@@ -283,6 +306,27 @@ class MainWindow(SearchMixin, NotesMixin, SaveCaptureMixin, WindowMixin, FormatM
         self.migrate_legacy_note()
         self.refresh_note_list()
         self.open_initial_note()
+
+    def toggle_quote_aid(self, enabled):
+        from quote_aid import write_enabled
+        for editor in self.open_editors.values():
+            editor.set_quote_aid_enabled(enabled)
+        try:
+            write_enabled(enabled)
+        except OSError as exc:
+            self.status.setText("引号辅助设置保存失败：" + str(exc))
+        self.sync_quote_aid_button()
+
+    def sync_quote_aid_button(self, *args):
+        from quote_aid import LEGEND
+        button = self.quote_aid_btn
+        editor = self.current_editor()
+        enabled = button.isChecked()
+        suspect = editor.quote_aid.suspect_count if enabled and editor is not None else 0
+        straight = editor.quote_aid.straight_count if enabled and editor is not None else 0
+        button.setText("引号辅助 · %d" % suspect if suspect else "引号辅助")
+        detail = "\n当前笔记：%d 个疑似未配对符号；%d 个英文直双引号。" % (suspect, straight)
+        button.setToolTip(("已开启" if enabled else "已关闭") + " · 点击切换\n" + LEGEND + (detail if enabled else ""))
 
     def sync_sidebar_rail(self, visible):
         self.sidebar_rail.setArrowType(Qt.ArrowType.LeftArrow if visible else Qt.ArrowType.RightArrow)
