@@ -369,8 +369,94 @@ class NoteEditor(QTextEdit):
                 return
         super().insertFromMimeData(source)
 
+    def _visible_mouse_cursor(self, point):
+        """Resolve a click against visible lines, not collapsed block geometry."""
+        native = self.cursorForPosition(point)
+        if not self.folded_heading_keys:
+            # Persistent fold-break markers can remain hidden even after expand all.
+            block = self.document().begin()
+            while block.isValid() and block.isVisible():
+                block = block.next()
+            if not block.isValid():
+                return native, False
+        block = native.block()
+        rect = self.cursorRect(native)
+        if block.isValid() and block.isVisible() and rect.top() <= point.y() <= rect.bottom():
+            return native, False
+
+        # Qt can return a hidden block or position 0 for clicks in the gap
+        # between collapsed headings. Pick the closest actual visible line.
+        best = None
+        best_score = None
+        block = self.document().begin()
+        while block.isValid():
+            if block.isVisible():
+                start = QTextCursor(block)
+                end = QTextCursor(block)
+                end.movePosition(QTextCursor.MoveOperation.EndOfBlock)
+                first_rect = self.cursorRect(start)
+                last_rect = self.cursorRect(end)
+                if first_rect.top() <= point.y() <= last_rect.bottom():
+                    # If Qt mapped the click to another block, retry inside this
+                    # block's visible line; otherwise use its nearest endpoint.
+                    probe = self.cursorForPosition(point)
+                    if probe.block() == block and probe.block().isVisible():
+                        return probe, True
+                for candidate, candidate_rect in ((start, first_rect), (end, last_rect)):
+                    dy = max(candidate_rect.top() - point.y(), point.y() - candidate_rect.bottom(), 0)
+                    dx = abs(candidate_rect.x() - point.x())
+                    score = (dy, dx)
+                    if best_score is None or score < best_score:
+                        best, best_score = candidate, score
+            block = block.next()
+        return (best if best is not None else self.textCursor()), True
+
+    def _set_gap_cursor(self, cursor, extend=False):
+        vertical = self.verticalScrollBar().value()
+        horizontal = self.horizontalScrollBar().value()
+        if extend:
+            selection = self.textCursor()
+            selection.setPosition(cursor.position(), QTextCursor.MoveMode.KeepAnchor)
+            cursor = selection
+        self.setFocus(Qt.FocusReason.MouseFocusReason)
+        self.setTextCursor(cursor)
+        # A click on whitespace is not a request to scroll to another page.
+        self.verticalScrollBar().setValue(vertical)
+        self.horizontalScrollBar().setValue(horizontal)
+
+    def mousePressEvent(self, event):
+        self._gap_mouse_drag = False
+        if event.button() == Qt.MouseButton.LeftButton:
+            cursor, corrected = self._visible_mouse_cursor(event.position().toPoint())
+            if corrected:
+                self._gap_mouse_drag = True
+                self._set_gap_cursor(cursor, bool(event.modifiers() & Qt.KeyboardModifier.ShiftModifier))
+                event.accept()
+                return
+        super().mousePressEvent(event)
+
+    def mouseMoveEvent(self, event):
+        if getattr(self, "_gap_mouse_drag", False) and event.buttons() & Qt.MouseButton.LeftButton:
+            cursor, _ = self._visible_mouse_cursor(event.position().toPoint())
+            self._set_gap_cursor(cursor, True)
+            event.accept()
+            return
+        super().mouseMoveEvent(event)
+
+    def mouseReleaseEvent(self, event):
+        if getattr(self, "_gap_mouse_drag", False) and event.button() == Qt.MouseButton.LeftButton:
+            self._gap_mouse_drag = False
+            event.accept()
+            return
+        super().mouseReleaseEvent(event)
+
     def mouseDoubleClickEvent(self, event):
-        cursor = self.cursorForPosition(event.position().toPoint())
+        cursor, corrected = self._visible_mouse_cursor(event.position().toPoint())
+        if corrected and event.button() == Qt.MouseButton.LeftButton:
+            self._gap_mouse_drag = True
+            self._set_gap_cursor(cursor)
+            event.accept()
+            return
         fmt = cursor.charFormat()
         if fmt.isImageFormat():
             src = fmt.toImageFormat().name()
