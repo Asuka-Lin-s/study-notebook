@@ -65,34 +65,65 @@ def _floating_init(self, *args, **kwargs):
     )
     toolbar.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextOnly)
     toolbar.setStyleSheet("""
-        QToolBar {
-            spacing: 5px;
-            padding: 3px 5px;
-            background: #f3f3f3;
+        QToolBar#formatToolbar {
+            spacing: 6px;
+            padding: 6px 10px;
+            background: #f8fafc;
             border: none;
-            border-bottom: 1px solid #dddddd;
+            border-bottom: 1px solid #dbe2ea;
         }
-        QToolBar QLabel { color: #555; padding-left: 3px; }
-        QToolBar QComboBox, QToolBar QFontComboBox, QToolBar QSpinBox {
-            padding: 3px 5px;
+        QToolBar#formatToolbar::separator {
+            background: #dbe2ea;
+            width: 1px; height: 1px;
+            margin: 4px 3px;
         }
-        QToolBar QPushButton { padding: 4px 7px; }
+        QToolBar#formatToolbar QLabel {
+            color: #667085; font-size: 12px; padding: 0 1px;
+        }
+        QToolBar#formatToolbar QComboBox,
+        QToolBar#formatToolbar QFontComboBox,
+        QToolBar#formatToolbar QSpinBox {
+            background: #ffffff;
+            color: #344054;
+            border: 1px solid #d7dfe9;
+            border-radius: 5px;
+            padding: 4px 7px;
+            min-height: 20px;
+        }
+        QToolBar#formatToolbar QComboBox:hover,
+        QToolBar#formatToolbar QSpinBox:hover {
+            border-color: #9db5d2;
+        }
+        QToolBar#formatToolbar QPushButton {
+            background: #ffffff; color: #344054;
+            border: 1px solid #d7dfe9; border-radius: 5px;
+            padding: 4px 9px; min-height: 20px;
+        }
+        QToolBar#formatToolbar QPushButton:hover {
+            background: #eaf1fa; border-color: #9db5d2;
+        }
+        QToolBar#formatToolbar QPushButton:pressed {
+            background: #dce8f7;
+        }
+        QToolBar#formatToolbar QToolButton:hover {
+            background: #eaf1fa; border-radius: 4px;
+        }
     """)
 
     # QToolBar 在空间不足时会自动出现 » 扩展按钮，不会增加高度。
-    toolbar.addWidget(QLabel("段落", toolbar))
     self.heading_combo.setParent(toolbar)
-    self.heading_combo.setMinimumWidth(105)
+    self.heading_combo.setMinimumWidth(110)
+    self.heading_combo.setToolTip("段落样式 · Ctrl+0 / 1 / 2 / 3")
     toolbar.addWidget(self.heading_combo)
 
     toolbar.addSeparator()
-    toolbar.addWidget(QLabel("字体", toolbar))
     self.font_combo.setParent(toolbar)
-    self.font_combo.setMinimumWidth(120)
+    self.font_combo.setMinimumWidth(125)
     self.font_combo.setMaximumWidth(175)
     toolbar.addWidget(self.font_combo)
 
     self.font_size_box.setParent(toolbar)
+    self.font_size_box.setFixedWidth(74)
     toolbar.addWidget(self.font_size_box)
 
     self.text_color_btn.setParent(toolbar)
@@ -106,6 +137,7 @@ def _floating_init(self, *args, **kwargs):
 
     toolbar.addSeparator()
     self.fold_btn.setParent(toolbar)
+    self.fold_btn.setText("折叠 / 展开")
     toolbar.addWidget(self.fold_btn)
 
     self.expand_all_btn.setParent(toolbar)
