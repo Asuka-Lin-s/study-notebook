@@ -334,6 +334,105 @@ class InterfaceTests(unittest.TestCase):
             w.deleteLater()
             self.qt.processEvents()
 
+    def test_v22_keyboard_commands_replace_and_outline(self):
+        from shortcut_manager import DEFAULTS, validate, ShortcutDialog, Picker
+        from PySide6.QtGui import QFont
+        w = app.MainWindow()
+        w.backup_on_close = False
+        w.backup_timer.stop()
+        m = w.shortcut_manager
+        try:
+            note_id = w.create_note_record("Keyboard regression")
+            w.open_note_exclusive(note_id)
+            w.show()
+            self.qt.processEvents()
+            e = w.current_editor()
+            e.setPlainText("alpha\nbeta\ngamma")
+            e.set_folded_heading_keys([])
+            e.setTextCursor(QTextCursor(blocks(e)[1]))
+            e.setFocus()
+            m.invoke("duplicate")
+            self.assertEqual(e.toPlainText(), "alpha\nbeta\nbeta\ngamma")
+            m.invoke("undo")
+            self.assertEqual(e.toPlainText(), "alpha\nbeta\ngamma")
+            e.setTextCursor(QTextCursor(blocks(e)[1]))
+            m.invoke("move_up")
+            self.assertEqual(e.toPlainText(), "beta\nalpha\ngamma")
+            m.invoke("undo")
+            self.assertEqual(e.toPlainText(), "alpha\nbeta\ngamma")
+            e.setTextCursor(e.document().find("beta"))
+            m.invoke("bold")
+            c = e.document().find("beta")
+            self.assertGreaterEqual(c.charFormat().fontWeight(), int(QFont.Weight.Bold))
+            m.invoke("clear_format")
+            self.assertLess(e.document().find("beta").charFormat().fontWeight(), int(QFont.Weight.Bold))
+            e.setHtml("<h1>Parent</h1><p>keyword</p><h2>Child</h2><p>keyword</p><h3>Deep</h3><p>body</p>")
+            e.set_folded_heading_keys([])
+            original = e.toPlainText()
+            m.invoke("outline2")
+            self.assertTrue(e.isReadOnly())
+            visible = [b.text() for b in blocks(e) if b.isVisible()]
+            self.assertEqual(visible, ["Parent", "Child"])
+            self.assertEqual(e.toPlainText(), original)
+            self.assertEqual(e.folded_heading_keys, set())
+            m.invoke("expand")
+            self.assertFalse(e.isReadOnly())
+            self.assertTrue(all(b.isVisible() for b in blocks(e)))
+            e.setTextCursor(e.document().find("keyword"))
+            m.invoke("replace")
+            d = w.find_dialog
+            self.assertEqual(d.input.text(), "keyword")
+            self.assertFalse(d.replace_panel.isHidden())
+            d.replace_input.setText("changed")
+            self.assertEqual(d.replace_all(confirm=False), 2)
+            self.assertEqual(e.toPlainText().count("changed"), 2)
+            d.reject()
+            m.invoke("undo")
+            self.assertEqual(e.toPlainText(), original)
+            # Duplicate and reserved keys must be rejected.
+            bad = DEFAULTS.copy()
+            bad["bold"] = bad["find"]
+            with self.assertRaises(ValueError):
+                validate(bad)
+            bad["bold"] = "Ctrl+C"
+            with self.assertRaises(ValueError):
+                validate(bad)
+            bad = DEFAULTS.copy()
+            bad["focus"] = ""
+            with self.assertRaises(ValueError):
+                validate(bad)
+            custom = DEFAULTS.copy()
+            custom["find"] = "F6"
+            m.save(custom)
+            self.assertEqual(w.find_action.shortcut().toString(), "F6")
+            self.assertEqual(d.local_shortcuts["find"].key().toString(), "F6")
+            settings = ShortcutDialog(m)
+            self.assertEqual(settings.fields["find"].keySequence().toString(), "F6")
+            settings.close()
+            picker = Picker(w, "Test", [("Alpha", "a"), ("Beta", "b")])
+            picker.input.setText("Beta")
+            picker.choose()
+            self.assertEqual(picker.result_value, "b")
+            # Fullscreen restores the prior sidebar/toolbar state.
+            t = w.titlebar
+            t.sidebar_btn.setChecked(True)
+            t.format_btn.setChecked(True)
+            m.invoke("focus")
+            self.assertTrue(w.titlebar.isHidden())
+            self.assertTrue(w.sidebar.isHidden())
+            self.assertTrue(w.format_toolbar.isHidden())
+            m.invoke("focus")
+            self.assertFalse(w.titlebar.isHidden())
+            self.assertFalse(w.sidebar.isHidden())
+            self.assertFalse(w.format_toolbar.isHidden())
+        finally:
+            m.save(DEFAULTS)
+            if hasattr(w, "find_dialog"):
+                w.find_dialog.close()
+            w.close()
+            w.deleteLater()
+            self.qt.processEvents()
+
     def test_responsive_file_actions_and_sidebar_rail(self):
         w = app.MainWindow()
         w.backup_on_close = False
