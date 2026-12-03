@@ -460,6 +460,7 @@ def _init_with_backup(self, *args, **kwargs):
         backup_settings_action.triggered.connect(self.show_backup_settings)
         self.backup_now_action = backup_now_action
         self.backup_settings_action = backup_settings_action
+        self.titlebar.install_responsive_file_actions()
 
 
 _original_close_event = MainWindow.closeEvent
