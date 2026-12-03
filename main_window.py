@@ -95,10 +95,10 @@ class MainWindow(SearchMixin, NotesMixin, SaveCaptureMixin, WindowMixin, FormatM
         self.search_box.setClearButtonEnabled(True)
         self.search_prev_btn = QPushButton("↑")
         self.search_prev_btn.setFixedWidth(34)
-        self.search_prev_btn.setToolTip("上一个匹配  Shift+Enter / Shift+F3")
+        self.search_prev_btn.setToolTip("上一个匹配  Shift+Enter")
         self.search_next_btn = QPushButton("↓")
         self.search_next_btn.setFixedWidth(34)
-        self.search_next_btn.setToolTip("下一个匹配  Enter / F3")
+        self.search_next_btn.setToolTip("下一个匹配  Enter")
         search_row.addWidget(self.search_box, 1)
         search_row.addWidget(self.search_prev_btn)
         search_row.addWidget(self.search_next_btn)
@@ -297,7 +297,7 @@ class MainWindow(SearchMixin, NotesMixin, SaveCaptureMixin, WindowMixin, FormatM
 
         search_action = QAction(self)
         search_action.setShortcut(QKeySequence.StandardKey.Find)
-        search_action.triggered.connect(lambda: self.search_box.setFocus())
+        search_action.triggered.connect(self.focus_directory_search)
         self.addAction(search_action)
 
         sidebar_action = QAction(self)
@@ -309,14 +309,14 @@ class MainWindow(SearchMixin, NotesMixin, SaveCaptureMixin, WindowMixin, FormatM
         )
         self.addAction(sidebar_action)
 
-        next_search_action = QAction(self)
-        next_search_action.setShortcut(QKeySequence("F3"))
-        next_search_action.triggered.connect(self.search_next_match)
-        self.addAction(next_search_action)
+        self.find_action = QAction("查找当前笔记", self)
+        self.find_action.setShortcut(QKeySequence("F3"))
+        self.find_action.triggered.connect(self.show_find_dialog)
+        self.addAction(self.find_action)
 
         prev_search_action = QAction(self)
         prev_search_action.setShortcut(QKeySequence("Shift+F3"))
-        prev_search_action.triggered.connect(self.search_previous_match)
+        prev_search_action.triggered.connect(self.shortcut_previous_match)
         self.addAction(prev_search_action)
 
         fold_action = QAction(self)
