@@ -448,6 +448,42 @@ class InterfaceTests(unittest.TestCase):
             w.deleteLater()
             self.qt.processEvents()
 
+    def test_shortcut_help_matches_active_registry(self):
+        from shortcut_manager import DEFAULTS, SPECS
+        from shortcut_help import ShortcutHelpDialog, DESCRIPTIONS, FIXED_ROWS
+        w = app.MainWindow()
+        w.backup_on_close = False
+        w.backup_timer.stop()
+        m = w.shortcut_manager
+        try:
+            w.show()
+            self.qt.processEvents()
+            self.assertTrue(w.shortcut_help_btn.isVisible())
+            self.assertIn(m.help_action, w.titlebar.actions())
+            self.assertEqual(set(DESCRIPTIONS), set(DEFAULTS))
+            d = ShortcutHelpDialog(m, SPECS)
+            self.assertEqual(d.table.rowCount(), len(SPECS) + len(FIXED_ROWS))
+            d.query.setText("查找当前笔记")
+            self.assertEqual(d.table.rowCount(), 1)
+            self.assertEqual(d.table.item(0, 1).text(), m.mapping["find"])
+            custom = DEFAULTS.copy()
+            custom["find"] = "F6"
+            custom["bold"] = ""
+            m.save(custom)
+            d.refresh()
+            self.assertEqual(d.table.item(0, 1).text(), "F6")
+            d.query.setText("加粗")
+            self.assertEqual(d.table.item(0, 1).text(), "未设置")
+            d.query.clear()
+            d.category.setCurrentText("基础操作")
+            self.assertEqual(d.table.rowCount(), len(FIXED_ROWS))
+            d.close()
+        finally:
+            m.save(DEFAULTS)
+            w.close()
+            w.deleteLater()
+            self.qt.processEvents()
+
     def test_responsive_file_actions_and_sidebar_rail(self):
         w = app.MainWindow()
         w.backup_on_close = False
