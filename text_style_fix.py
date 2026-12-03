@@ -4,6 +4,7 @@ from PySide6.QtCore import Qt
 from PySide6.QtGui import QTextCursor, QTextCharFormat, QTextBlockFormat, QFont
 from widgets import NoteEditor
 from fold_fix import make_fold_break_text, fold_break_level
+from paragraph_spacing import set_spacing
 
 
 _original_key_press = NoteEditor.keyPressEvent
@@ -27,8 +28,7 @@ def _fold_scope_end_block(editor, heading_block):
 def _apply_body_format(editor, cursor, family, old_char_fmt):
     block_fmt = cursor.blockFormat()
     block_fmt.setHeadingLevel(0)
-    block_fmt.setTopMargin(0)
-    block_fmt.setBottomMargin(0)
+    set_spacing(block_fmt)
     cursor.setBlockFormat(block_fmt)
 
     fmt = QTextCharFormat()
