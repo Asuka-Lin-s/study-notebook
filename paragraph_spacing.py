@@ -199,7 +199,7 @@ class ParagraphSpacingDialog(QDialog):
 
 def show_spacing_dialog(window):
     editor = window.current_editor()
-    if editor is None:
+    if editor is None or editor.isReadOnly():
         return
     dialog = ParagraphSpacingDialog(editor, window)
     if dialog.exec() != QDialog.DialogCode.Accepted:
