@@ -61,6 +61,7 @@ def _apply_fold_visibility(self):
         changed = False
         self.refresh_fold_paths()
         active_levels = []
+        outline = getattr(self, '_outline_level', 0)
         block = doc.begin()
 
         while block.isValid():
@@ -82,13 +83,13 @@ def _apply_fold_visibility(self):
                     active_levels.pop()
 
                 hidden_by_parent = bool(active_levels)
-                changed |= _set_block_visible(block, not hidden_by_parent)
+                changed |= _set_block_visible(block, level <= outline if outline else not hidden_by_parent)
 
                 key = self.heading_key(block)
                 if key in self.folded_heading_keys:
                     active_levels.append(level)
             else:
-                changed |= _set_block_visible(block, not bool(active_levels))
+                changed |= _set_block_visible(block, False if outline else not bool(active_levels))
 
             block = block.next()
 
@@ -146,6 +147,8 @@ def _current_heading_block(self):
 
 def _expand_for_position(self, position):
     """搜索跳转时只展开真正遮住目标位置的上级折叠标题。"""
+    if getattr(self, '_outline_level', 0):
+        self.exit_outline_mode()
     changed = False
     stack = []
     block = self.document().begin()
