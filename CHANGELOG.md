@@ -11,6 +11,23 @@
 - 发布前记录对应构建链接、数据兼容性及已知问题；新版本置于最上方。
 - 单纯文档变更可在当前版本补充记录，不必单独增加软件版本号。
 
+## V21.6 — 2026-12-03（候选版）
+
+### 新增快捷查找
+- F3 打开独立的当前笔记查找窗口，打开时自动填入编辑器选中文字并聚焦输入框；无选区则清空旧查询。
+- 查找窗口中 Enter 查找下一个，Shift+Enter / Shift+F3 查找上一个，Esc 关闭；窗口已获得焦点时 F3 重新聚焦输入框。
+- 显示匹配数量、高亮匹配内容，循环查找；跳转到折叠内容时展开对应标题。
+- 当前笔记查找与左侧目录过滤独立；保留 Ctrl+F 目录搜索，目录隐藏时自动展开。
+- 单行输入框将选区中的段落换行替换为空格；跨段落精确匹配暂未支持。
+
+### 验证与兼容性
+- 新增选区预填、无选区清空、目录隐藏时查找、折叠区跳转及键盘导航回归测试。
+- 不改变原有笔记、目录索引或图片数据格式。
+- Windows 自动化测试及 EXE 构建：待验证。
+- [构建任务](https://github.com/Asuka-Lin-s/study-notebook/actions/runs/47021449185)
+- 修改模块：find_dialog.py、main_window.py、mixin_search.py、tests/test_stability.py。
+- 代码：`7d416aa8` 至 `5342518e`。
+
 ## V21.5 — 2026-12-03（候选版）
 
 ### 界面优化
@@ -22,8 +39,7 @@
 ### 验证与兼容性
 - 新增宽窄窗口切换、菜单命令可用性、目录箭头同步和格式栏显隐回归测试。
 - 不改变笔记 HTML、目录索引及图片数据格式；视觉效果需实际使用确认。
-- Windows 自动化测试及 EXE 构建：待验证。
-- [构建任务](https://github.com/Asuka-Lin-s/study-notebook/actions/runs/47016208047)
+- [Windows 自动化测试和 EXE 构建成功](https://github.com/Asuka-Lin-s/study-notebook/actions/runs/47016208047)。
 - 修改模块：widgets.py、backup_fix.py、main_window.py、floating_format_fix.py、mixin_window.py、tests/test_stability.py。
 - 代码：`d3698b35` 至 `db110209`。
 
