@@ -10,7 +10,7 @@ import app
 from widgets import NoteEditor
 from PySide6.QtWidgets import QApplication
 from PySide6.QtGui import QTextCursor
-from PySide6.QtCore import Qt
+from PySide6.QtCore import Qt, QPoint
 from PySide6.QtTest import QTest
 from fold_fix import fold_break_level, clean_fold_breaks, make_fold_break_text
 from safe_storage import atomic_write_text, save_index_atomic, recover_index
@@ -59,6 +59,35 @@ class FoldTests(unittest.TestCase):
         self.qt.processEvents()
         self.assertEqual(e.textCursor().block(), body)
         self.assertTrue(e.textCursor().block().isVisible())
+
+    def test_click_gap_between_collapsed_headings(self):
+        e = self.e
+        self.load("".join("<h2>Section %d</h2><p>Hidden body %d</p>" % (i, i)
+                          for i in range(30)))
+        headings = [b for b in blocks(e) if e.heading_level(b) == 2]
+        for heading in headings:
+            e.toggle_heading_fold(heading)
+        e.setTextCursor(QTextCursor(headings[18]))
+        e.ensureCursorVisible()
+        self.qt.processEvents()
+        # Use the gap directly between two visible headings, away from
+        # the document start, matching the reported failure.
+        a, b = headings[17], headings[18]
+        ra, rb = e.cursorRect(QTextCursor(a)), e.cursorRect(QTextCursor(b))
+        self.assertGreater(rb.top(), ra.bottom() + 1)
+        y = (ra.bottom() + rb.top()) // 2
+        self.assertTrue(0 <= y < e.viewport().height())
+        scroll = e.verticalScrollBar().value()
+        point = QPoint(80, y)
+        QTest.mouseClick(e.viewport(), Qt.MouseButton.LeftButton, pos=point)
+        self.qt.processEvents()
+        self.assertIn(e.textCursor().block().position(), (a.position(), b.position()))
+        self.assertTrue(e.textCursor().block().isVisible())
+        self.assertEqual(e.verticalScrollBar().value(), scroll)
+        QTest.mouseDClick(e.viewport(), Qt.MouseButton.LeftButton, pos=point)
+        self.qt.processEvents()
+        self.assertIn(e.textCursor().block().position(), (a.position(), b.position()))
+        self.assertEqual(e.verticalScrollBar().value(), scroll)
 
     def test_hidden_cursor(self):
         e = self.e
