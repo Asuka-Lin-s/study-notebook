@@ -409,6 +409,8 @@ _original_save_settings = MainWindow.save_settings
 
 
 def _save_settings_with_backup(self):
+    if getattr(self, '_focus_mode_state', None) is not None:
+        return
     _original_save_settings(self)
     try:
         data = {}
