@@ -1,13 +1,13 @@
 # -*- coding: utf-8 -*-
 import time
 from pathlib import Path
-from PySide6.QtCore import Qt, QRect, QPoint, QUrl, Signal
+from PySide6.QtCore import Qt, QRect, QPoint, QPointF, QUrl, Signal
 from PySide6.QtGui import (
-    QPixmap, QTextCursor, QTextImageFormat, QPainter, QPen, QColor, QPolygon
+    QPixmap, QTextCursor, QTextImageFormat, QPainter, QPen, QColor, QPolygon, QWheelEvent
 )
 from PySide6.QtWidgets import (
     QWidget, QVBoxLayout, QHBoxLayout, QPushButton, QLabel, QTextEdit,
-    QLineEdit, QDialog, QScrollArea
+    QLineEdit, QDialog, QScrollArea, QApplication
 )
 from config import ASSETS_DIR, DISPLAY_NAME
 
@@ -91,6 +91,22 @@ class FoldGutter(QWidget):
                         ])
                     painter.drawPolygon(points)
             block = block.next()
+
+    def wheelEvent(self, event):
+        # The fold gutter is a sibling of the text viewport, not part of
+        # its scrollable surface. Route wheel input through the real
+        # viewport so Qt handles wheel steps, trackpads and modifiers.
+        viewport = self.editor.viewport()
+        global_pos = event.globalPosition()
+        local_pos = QPointF(viewport.mapFromGlobal(global_pos.toPoint()))
+        forwarded = QWheelEvent(
+            local_pos, global_pos, event.pixelDelta(), event.angleDelta(),
+            event.buttons(), event.modifiers(), event.phase(),
+            event.inverted(), event.source(), event.pointingDevice(),
+        )
+        QApplication.sendEvent(viewport, forwarded)
+        # Prevent propagation from delivering the same wheel event twice.
+        event.accept()
 
     def mousePressEvent(self, event):
         if event.button() == Qt.MouseButton.LeftButton:
