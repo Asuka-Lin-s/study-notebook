@@ -79,11 +79,11 @@ class FoldTests(unittest.TestCase):
         search.cursor = e.document().find("甲")
         search.format.setBackground(QColor("yellow"))
         e.setExtraSelections([search])
-        self.assertEqual(len(e.extraSelections()), len(marked) + 1)
+        self.assertEqual(len(e.extraSelections()), len(marked) + len(e.quote_aid.content_selections) + 1)
         e.set_quote_aid_enabled(False)
         self.assertEqual(len(e.extraSelections()), 1)
         e.set_quote_aid_enabled(True)
-        self.assertEqual(len(e.extraSelections()), len(marked) + 1)
+        self.assertEqual(len(e.extraSelections()), len(marked) + len(e.quote_aid.content_selections) + 1)
         self.assertEqual(e.toHtml(), html)
         self.assertEqual(e.toPlainText(), plain)
         self.assertEqual(e.textCursor().position(), cursor.position())
@@ -93,7 +93,33 @@ class FoldTests(unittest.TestCase):
         e.setPlainText("“完整”")
         QTest.qWait(180)
         self.assertEqual(e.quote_aid.suspect_count, 0)
-        self.assertEqual(len(e.extraSelections()), 2)
+        self.assertEqual(len(e.extraSelections()), 3)
+
+    def test_quote_content_colors_nested_multiline_and_unfinished(self):
+        from quote_aid import CONTENT_COLOR
+        from PySide6.QtGui import QColor
+        e = self.e
+        e.setPlainText('旁白“甲😀‘乙’丙\n下一段”结束。"English"\n“未写完\n后续旁白')
+        html = e.toHtml()
+        e.document().setModified(False)
+        e.quote_aid.refresh()
+        ranges = e.quote_aid.content_selections
+        self.assertEqual([s.cursor.selectedText() for s in ranges],
+                         ["甲😀", "乙", "丙", "下一段", "English", "未写完"])
+        self.assertTrue(all(s.format.foreground().color() == QColor(CONTENT_COLOR) for s in ranges))
+        self.assertEqual(e.quote_aid.suspect_count, 1)
+        self.assertEqual(e.quote_aid.straight_count, 2)
+        self.assertEqual(e.toHtml(), html)
+        self.assertFalse(e.document().isModified())
+        e.set_quote_aid_enabled(False)
+        self.assertEqual(e.extraSelections(), [])
+        self.assertEqual(e.toHtml(), html)
+        e.set_quote_aid_enabled(True)
+        self.assertEqual(len(e.quote_aid.content_selections), 6)
+        e.setPlainText('旁白“新对话”旁白')
+        QTest.qWait(180)
+        self.assertEqual([s.cursor.selectedText() for s in e.quote_aid.content_selections], ["新对话"])
+        self.assertEqual(e.quote_aid.suspect_count, 0)
 
     def test_fold_gutter_wheel_scrolls_document(self):
         e = self.e
