@@ -216,6 +216,22 @@ class MainWindow(SearchMixin, NotesMixin, SaveCaptureMixin, WindowMixin, FormatM
         self.status.setStyleSheet("color: #777; font-size: 12px;")
         bottom_layout.addWidget(self.status)
         bottom_layout.addStretch()
+        self.shortcut_help_btn = QPushButton("快捷键说明", bottom)
+        self.shortcut_help_btn.setObjectName("shortcutHelpButton")
+        self.shortcut_help_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.shortcut_help_btn.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.shortcut_help_btn.setToolTip("查看全部快捷键及使用方法")
+        self.shortcut_help_btn.setStyleSheet("""
+            QPushButton#shortcutHelpButton {
+                border: none; background: transparent;
+                color: #526b8a; padding: 2px 8px; font-size: 12px;
+            }
+            QPushButton#shortcutHelpButton:hover {
+                background: #e6edf6; border-radius: 4px; color: #254f85;
+            }
+        """)
+        self.shortcut_help_btn.clicked.connect(lambda: self.shortcut_manager.show_help())
+        bottom_layout.addWidget(self.shortcut_help_btn)
         self.grip = QSizeGrip(bottom)
         self.grip.setFixedSize(20, 20)
         bottom_layout.addWidget(self.grip)
