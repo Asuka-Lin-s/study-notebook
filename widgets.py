@@ -7,7 +7,7 @@ from PySide6.QtGui import (
 )
 from PySide6.QtWidgets import (
     QWidget, QVBoxLayout, QHBoxLayout, QPushButton, QLabel, QTextEdit,
-    QLineEdit, QDialog, QScrollArea, QApplication
+    QLineEdit, QDialog, QScrollArea, QApplication, QSizePolicy, QLayout
 )
 from config import ASSETS_DIR, DISPLAY_NAME
 
@@ -621,6 +621,7 @@ class TitleBar(QWidget):
         self.drag_offset = None
         self._responsive_actions = []
         self.setFixedHeight(40)
+        self.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
         self.setStyleSheet(
             "QWidget { background: #f3f5f8; } "
             "QPushButton { border: none; border-radius: 5px; padding: 5px 7px; background: transparent; color: #344054; } "
@@ -631,6 +632,7 @@ class TitleBar(QWidget):
         layout = QHBoxLayout(self)
         layout.setContentsMargins(8, 0, 0, 0)
         layout.setSpacing(2)
+        layout.setSizeConstraint(QLayout.SizeConstraint.SetNoConstraint)
         self.title = QLabel(DISPLAY_NAME)
         self.title.setStyleSheet("font-weight: 600; color: #333;")
         layout.addWidget(self.title)
