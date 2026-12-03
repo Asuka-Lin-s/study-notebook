@@ -5,7 +5,7 @@ from PySide6.QtGui import QAction, QKeySequence
 from PySide6.QtWidgets import (
     QMainWindow, QWidget, QVBoxLayout, QHBoxLayout, QPushButton, QLabel,
     QSizeGrip, QTreeWidget, QSplitter, QTabWidget, QComboBox,
-    QAbstractItemView, QFontComboBox, QSpinBox
+    QAbstractItemView, QFontComboBox, QSpinBox, QToolButton, QSizePolicy
 )
 from config import DISPLAY_NAME
 from widgets import TitleBar, SearchLineEdit
@@ -55,7 +55,31 @@ class MainWindow(SearchMixin, NotesMixin, SaveCaptureMixin, WindowMixin, FormatM
         outer.addWidget(self.titlebar)
 
         self.splitter = QSplitter(Qt.Orientation.Horizontal)
-        outer.addWidget(self.splitter, 1)
+        # Persistent sidebar toggle, independent of the title bar and splitter.
+        content_row = QHBoxLayout()
+        content_row.setContentsMargins(0, 0, 0, 0)
+        content_row.setSpacing(0)
+        self.sidebar_rail = QToolButton()
+        self.sidebar_rail.setObjectName("sidebarRail")
+        self.sidebar_rail.setFixedWidth(18)
+        self.sidebar_rail.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Expanding)
+        self.sidebar_rail.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.sidebar_rail.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.sidebar_rail.setStyleSheet("""
+            QToolButton#sidebarRail {
+                background: #f1f4f8; border: none;
+                border-right: 1px solid #dce3ec; padding: 0;
+            }
+            QToolButton#sidebarRail:hover { background: #dce8f7; }
+            QToolButton#sidebarRail:pressed { background: #c8d9ee; }
+        """)
+        self.sidebar_rail.clicked.connect(
+            lambda: self.titlebar.sidebar_btn.setChecked(not self.titlebar.sidebar_btn.isChecked())
+        )
+        self.titlebar.sidebar_btn.toggled.connect(self.sync_sidebar_rail)
+        content_row.addWidget(self.sidebar_rail)
+        content_row.addWidget(self.splitter, 1)
+        outer.addLayout(content_row, 1)
 
         self.sidebar = QWidget()
         self.sidebar.setMinimumWidth(210)
@@ -238,10 +262,17 @@ class MainWindow(SearchMixin, NotesMixin, SaveCaptureMixin, WindowMixin, FormatM
 
         self.install_shortcuts()
         self.load_settings()
+        self.sync_sidebar_rail(self.titlebar.sidebar_btn.isChecked())
         self.load_index()
         self.migrate_legacy_note()
         self.refresh_note_list()
         self.open_initial_note()
+
+    def sync_sidebar_rail(self, visible):
+        self.sidebar_rail.setArrowType(Qt.ArrowType.LeftArrow if visible else Qt.ArrowType.RightArrow)
+        label = "收起目录" if visible else "展开目录"
+        self.sidebar_rail.setToolTip(label + "  Ctrl+Shift+L")
+        self.sidebar_rail.setAccessibleName(label)
 
     def install_shortcuts(self):
         save_action = QAction(self)
