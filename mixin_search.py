@@ -4,6 +4,26 @@ from PySide6.QtWidgets import QTextEdit
 from widgets import ResizeHandle
 
 class SearchMixin:
+    def focus_directory_search(self):
+        if not self.titlebar.sidebar_btn.isChecked():
+            self.titlebar.sidebar_btn.setChecked(True)
+        self.search_box.setFocus()
+        self.search_box.selectAll()
+
+    def show_find_dialog(self):
+        from find_dialog import FindDialog
+        if not hasattr(self, "find_dialog"):
+            self.find_dialog = FindDialog(self)
+            self.tabs.currentChanged.connect(lambda _: self.find_dialog.request_refresh())
+        self.find_dialog.open_for_editor()
+
+    def shortcut_previous_match(self):
+        dialog = getattr(self, "find_dialog", None)
+        if dialog is not None and dialog.isVisible():
+            dialog.previous_match()
+        else:
+            self.search_previous_match()
+
     def set_sidebar_visible(self, visible):
         if visible:
             self.sidebar.show()
@@ -30,6 +50,9 @@ class SearchMixin:
         editor = self.open_editors.get(note_id)
         if editor is not None:
             editor.setExtraSelections([])
+        dialog = getattr(self, "find_dialog", None)
+        if dialog is not None:
+            dialog.request_refresh()
 
     def rebuild_search_matches(self, keyword=None):
         if keyword is None:
@@ -54,7 +77,11 @@ class SearchMixin:
         if keyword is None:
             keyword = self.search_box.text()
         keyword = keyword.strip()
+        dialog = getattr(self, "find_dialog", None)
         for note_id, editor in self.open_editors.items():
+            if dialog is not None and dialog.isVisible() and editor is self.current_editor():
+                dialog.request_refresh()
+                continue
             selections = []
             positions = self.search_positions.get(note_id, [])
             normal_fmt = QTextCharFormat()
