@@ -334,6 +334,10 @@ class ShortcutManager(QObject):
 
     def invoke(self, key):
         w = self.window
+        # Directory and formatting actions need their visible controls.
+        # Restore the normal layout first rather than altering focus-mode state.
+        if key in ("directory_search", "sidebar", "format") and getattr(w, "_focus_mode_state", None) is not None:
+            focus_mode(w)
         e = w.current_editor()
         if key in EDITOR_IDS and (e is None or e.isReadOnly()):
             return
