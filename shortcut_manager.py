@@ -242,11 +242,17 @@ class ShortcutDialog(QDialog):
         layout.addWidget(scroll, 1)
         self.category.currentTextChanged.connect(self.filter_rows)
         buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
+        help_button = buttons.addButton("快捷键说明", QDialogButtonBox.ButtonRole.HelpRole)
+        help_button.clicked.connect(self.show_help)
         reset = buttons.addButton("恢复默认", QDialogButtonBox.ButtonRole.ResetRole)
         reset.clicked.connect(self.reset)
         buttons.accepted.connect(self.save)
         buttons.rejected.connect(self.reject)
         layout.addWidget(buttons)
+
+    def show_help(self):
+        from shortcut_help import ShortcutHelpDialog
+        ShortcutHelpDialog(self.manager, SPECS, parent=self, allow_settings=False).exec()
 
     def filter_rows(self, category):
         for lab, holder, group in self.labels.values():
@@ -296,7 +302,11 @@ class ShortcutManager(QObject):
         settings = QAction("快捷键设置…", window.titlebar)
         settings.triggered.connect(self.show_settings)
         window.titlebar.addAction(settings)
-        window.titlebar.setToolTip("右键标题栏可打开快捷键设置")
+        help_action = QAction("快捷键说明…", window.titlebar)
+        help_action.triggered.connect(self.show_help)
+        window.titlebar.addAction(help_action)
+        self.help_action = help_action
+        window.titlebar.setToolTip("右键标题栏可打开快捷键说明与设置")
 
     def update_actions(self):
         for key, action in self.actions.items():
@@ -310,6 +320,13 @@ class ShortcutManager(QObject):
         atomic_write_text(FILE, json.dumps(mapping, ensure_ascii=False, indent=2))
         self.mapping = mapping.copy()
         self.update_actions()
+
+    def show_help(self):
+        from shortcut_help import ShortcutHelpDialog
+        dialog = ShortcutHelpDialog(self, SPECS)
+        dialog.exec()
+        if dialog.open_settings_requested:
+            self.show_settings()
 
     def show_settings(self):
         ShortcutDialog(self).exec()
