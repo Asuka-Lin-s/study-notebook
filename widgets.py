@@ -230,7 +230,21 @@ class NoteEditor(QTextEdit):
             return True
         return False
 
+    def set_outline_mode(self, level):
+        if not getattr(self, "_outline_level", 0):
+            self._outline_previous_readonly = self.isReadOnly()
+        self._outline_level = max(1, min(3, int(level)))
+        self.setReadOnly(True)
+        self.apply_fold_visibility()
+
+    def exit_outline_mode(self):
+        if getattr(self, "_outline_level", 0):
+            self._outline_level = 0
+            self.setReadOnly(getattr(self, "_outline_previous_readonly", False))
+            self.apply_fold_visibility()
+
     def toggle_heading_fold(self, block):
+        self.exit_outline_mode()
         key = self.heading_key(block)
         if not key:
             return
@@ -242,6 +256,7 @@ class NoteEditor(QTextEdit):
         self.fold_state_changed.emit()
 
     def expand_all_headings(self):
+        self.exit_outline_mode()
         if not self.folded_heading_keys:
             return
         self.folded_heading_keys.clear()
