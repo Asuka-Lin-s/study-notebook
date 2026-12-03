@@ -93,7 +93,7 @@ class WindowMixin:
                 elif self.edge == "right": x = g.right() - self.width() + 1
                 elif self.edge == "top": y = g.top()
                 elif self.edge == "bottom": y = g.bottom() - self.height() + 1
-            data = {"x":x,"y":y,"w":self.width(),"h":self.height(),"edge":self.edge,"always_on_top":self.titlebar.pin_btn.isChecked(),"last_note":self.current_note_id(),"splitter_sizes":self.splitter.sizes(),"sidebar_visible":self.sidebar.isVisible(),"sidebar_width":self._last_sidebar_width if not self.sidebar.isVisible() else (self.splitter.sizes()[0] if self.splitter.sizes() else 245)}
+            data = {"x":x,"y":y,"w":self.width(),"h":self.height(),"edge":self.edge,"always_on_top":self.titlebar.pin_btn.isChecked(),"last_note":self.current_note_id(),"splitter_sizes":self.splitter.sizes(),"sidebar_visible":not self.sidebar.isHidden(),"sidebar_width":self._last_sidebar_width if self.sidebar.isHidden() else (self.splitter.sizes()[0] if self.splitter.sizes() else 245)}
             atomic_write_text(SETTINGS_FILE, json.dumps(data, ensure_ascii=False, indent=2))
         except Exception:
             pass
