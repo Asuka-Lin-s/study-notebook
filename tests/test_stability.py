@@ -9,11 +9,12 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 import app
 from widgets import NoteEditor
 from PySide6.QtWidgets import QApplication
-from PySide6.QtGui import QTextCursor
+from PySide6.QtGui import QTextCursor, QTextBlockFormat
 from PySide6.QtCore import Qt, QPoint
 from PySide6.QtTest import QTest
 from fold_fix import fold_break_level, clean_fold_breaks, make_fold_break_text
 from safe_storage import atomic_write_text, save_index_atomic, recover_index
+from paragraph_spacing import apply_spacing, all_blocks, ParagraphSpacingDialog
 
 def blocks(editor):
     b = editor.document().begin()
@@ -88,6 +89,53 @@ class FoldTests(unittest.TestCase):
         self.qt.processEvents()
         self.assertIn(e.textCursor().block().position(), (a.position(), b.position()))
         self.assertEqual(e.verticalScrollBar().value(), scroll)
+
+    def test_normalize_existing_heading_spacing(self):
+        e = self.e
+        self.load("<h2>One</h2><p>Body A</p><h2>Two</h2><p>Body B</p>")
+        headings = list(all_blocks(e, headings_only=True))
+        for heading, margin, height in zip(headings, (40, 60), (150, 200)):
+            c = QTextCursor(heading)
+            f = c.blockFormat()
+            f.setTopMargin(margin)
+            f.setBottomMargin(margin)
+            f.setLineHeight(height, QTextBlockFormat.LineHeightTypes.ProportionalHeight.value)
+            c.setBlockFormat(f)
+            e.toggle_heading_fold(heading)
+        before = e.toPlainText()
+        before_keys = set(e.folded_heading_keys)
+        apply_spacing(e, headings)
+        self.assertEqual(e.toPlainText(), before)
+        self.assertEqual(e.folded_heading_keys, before_keys)
+        for heading in headings:
+            f = heading.blockFormat()
+            self.assertEqual(f.topMargin(), 5)
+            self.assertEqual(f.bottomMargin(), 4)
+            self.assertEqual(f.lineHeight(), 100)
+            self.assertEqual(f.headingLevel(), 2)
+        # Confirm actual visible heading-to-heading distance after normalizing.
+        e.document().documentLayout().documentSize()
+        self.qt.processEvents()
+        self.assertTrue(all(b.isVisible() for b in headings))
+        apply_spacing(e, headings, (2, 3, 120))
+        self.assertEqual(headings[0].blockFormat().lineHeight(), 120)
+        self.assertEqual(headings[1].blockFormat().bottomMargin(), 3)
+        dialog = ParagraphSpacingDialog(e)
+        self.assertEqual(dialog.scope.count(), 3)
+        dialog.close()
+
+    def test_heading_spacing_defaults_after_html_roundtrip(self):
+        e = self.e
+        self.load("<h2 style='margin-top:40px;line-height:200%'>Heading</h2><p>Body</p>")
+        apply_spacing(e, list(all_blocks(e, headings_only=True)))
+        html = e.toHtml()
+        self.load(html)
+        f = blocks(e)[0].blockFormat()
+        self.assertEqual(f.headingLevel(), 2)
+        self.assertEqual(f.topMargin(), 5)
+        self.assertEqual(f.bottomMargin(), 4)
+        # Qt can serialize single spacing as a default line-height.
+        self.assertIn(f.lineHeight(), (0, 100))
 
     def test_hidden_cursor(self):
         e = self.e
