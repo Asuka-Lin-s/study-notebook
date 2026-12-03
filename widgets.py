@@ -168,7 +168,10 @@ class NoteEditor(QTextEdit):
         search = getattr(self, "_search_selections", [])
         aid = getattr(self, "quote_aid", None)
         quotes = aid.selections if aid is not None and aid.enabled else []
-        QTextEdit.setExtraSelections(self, search + quotes)
+        content = aid.content_selections if aid is not None and aid.enabled else []
+        # Search highlight remains legible above the dialogue color.
+        # Delimiter colors/warnings take priority over both.
+        QTextEdit.setExtraSelections(self, content + search + quotes)
 
     def set_quote_aid_enabled(self, enabled):
         self.quote_aid.set_enabled(enabled)
