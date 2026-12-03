@@ -11,6 +11,22 @@
 - 发布前记录对应构建链接、数据兼容性及已知问题；新版本置于最上方。
 - 单纯文档变更可在当前版本补充记录，不必单独增加软件版本号。
 
+## V21.5 — 2026-12-03（候选版）
+
+### 界面优化
+- 导入、导出、立即备份、备份设置原先固定在“更多”菜单中；现在按标题栏实际可用宽度依次显示独立按钮，窄窗口剩余命令保留在“更多”菜单，扩大后自动恢复。
+- 新增内容区左侧常驻 18px 目录箭头栏，单击展开/收起目录；与原“目录”按钮和 Ctrl+Shift+L 同步。
+- 格式栏采用浅色背景、细边框、圆角控件、紧凑分组和悬停反馈，保留停靠、悬浮、隐藏及原格式功能。
+- 修正启动或窗口隐藏时目录可见性记录可能错误的问题。
+
+### 验证与兼容性
+- 新增宽窄窗口切换、菜单命令可用性、目录箭头同步和格式栏显隐回归测试。
+- 不改变笔记 HTML、目录索引及图片数据格式；视觉效果需实际使用确认。
+- Windows 自动化测试及 EXE 构建：待验证。
+- [构建任务](https://github.com/Asuka-Lin-s/study-notebook/actions/runs/47016208047)
+- 修改模块：widgets.py、backup_fix.py、main_window.py、floating_format_fix.py、mixin_window.py、tests/test_stability.py。
+- 代码：`d3698b35` 至 `db110209`。
+
 ## V21.4 — 2026-12-03（候选版）
 
 ### 修复
@@ -19,8 +35,7 @@
 
 ### 验证
 - 新增折叠箭头列双向滚动回归测试。
-- Windows 自动化测试及 EXE 构建：待验证。
-- [构建任务](https://github.com/Asuka-Lin-s/study-notebook/actions/runs/47014695423)
+- [Windows 自动化测试和 EXE 构建成功](https://github.com/Asuka-Lin-s/study-notebook/actions/runs/47014695423)。
 - 代码：`bdabe252`、`b67776ad`。
 - 不改变笔记数据结构。
 
