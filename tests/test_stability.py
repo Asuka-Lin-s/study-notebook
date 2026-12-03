@@ -322,10 +322,14 @@ class InterfaceTests(unittest.TestCase):
             self.assertEqual(d.input.text(), "")
             self.assertFalse(d.next_btn.isEnabled())
             self.assertEqual(w.search_box.text(), original_sidebar_query)
+            # Qt find is case-insensitive by default: the heading "Second"
+            # and the body "second" are both legitimate matches.
             d.input.setText("second")
+            self.assertEqual(len(d.matches(e)), 2)
+            d.input.setText("关键词 second")
             self.assertEqual(len(d.matches(e)), 1)
             d.next_match()
-            self.assertEqual(e.textCursor().selectedText(), "second")
+            self.assertEqual(e.textCursor().selectedText(), "关键词 second")
             d.reject()
         finally:
             if hasattr(w, "find_dialog"):
