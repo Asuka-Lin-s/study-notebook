@@ -85,6 +85,8 @@ class WindowMixin:
             self.hide_to_edge()
 
     def save_settings(self):
+        if getattr(self, '_focus_mode_state', None) is not None:
+            return
         try:
             x, y = self.x(), self.y()
             if self.edge and self.is_edge_hidden:
@@ -126,6 +128,9 @@ class WindowMixin:
             pass
 
     def closeEvent(self, event):
+        if getattr(self, '_focus_mode_state', None) is not None:
+            from shortcut_manager import focus_mode
+            focus_mode(self)
         if not self.save_all_open_notes():
             event.ignore()
             return
