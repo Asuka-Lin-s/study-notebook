@@ -9,8 +9,8 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 import app
 from widgets import NoteEditor
 from PySide6.QtWidgets import QApplication
-from PySide6.QtGui import QTextCursor, QTextBlockFormat
-from PySide6.QtCore import Qt, QPoint
+from PySide6.QtGui import QTextCursor, QTextBlockFormat, QWheelEvent
+from PySide6.QtCore import Qt, QPoint, QPointF
 from PySide6.QtTest import QTest
 from fold_fix import fold_break_level, clean_fold_breaks, make_fold_break_text
 from safe_storage import atomic_write_text, save_index_atomic, recover_index
@@ -45,6 +45,39 @@ class FoldTests(unittest.TestCase):
         self.e.setHtml(html)
         self.e.set_folded_heading_keys([])
         self.qt.processEvents()
+
+    def test_fold_gutter_wheel_scrolls_document(self):
+        e = self.e
+        self.load("".join("<h2>Section %d</h2><p>Body %d</p>" % (i, i)
+                          for i in range(60)))
+        headings = [b for b in blocks(e) if e.heading_level(b) == 2]
+        for h in headings:
+            e.toggle_heading_fold(h)
+        self.qt.processEvents()
+        bar = e.verticalScrollBar()
+        self.assertGreater(bar.maximum(), 0)
+        bar.setValue(bar.maximum() // 2)
+        before = bar.value()
+        cursor = e.textCursor()
+        keys = set(e.folded_heading_keys)
+
+        def wheel(widget, delta):
+            p = widget.rect().center()
+            ev = QWheelEvent(QPointF(p), QPointF(widget.mapToGlobal(p)),
+                             QPoint(), QPoint(0, delta),
+                             Qt.MouseButton.NoButton, Qt.KeyboardModifier.NoModifier,
+                             Qt.ScrollPhase.NoScrollPhase, False)
+            QApplication.sendEvent(widget, ev)
+            self.qt.processEvents()
+
+        wheel(e.fold_gutter, -120)
+        after = bar.value()
+        self.assertGreater(after, before)
+        wheel(e.fold_gutter, 120)
+        self.assertLess(bar.value(), after)
+        self.assertEqual(e.textCursor().position(), cursor.position())
+        self.assertEqual(e.textCursor().anchor(), cursor.anchor())
+        self.assertEqual(e.folded_heading_keys, keys)
 
     def test_click_wrapped_body(self):
         e = self.e
