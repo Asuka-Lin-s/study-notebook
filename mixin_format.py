@@ -86,20 +86,20 @@ class FormatMixin:
             level = 0
         level = max(0, min(3, level))
 
+        from paragraph_spacing import set_spacing
+        from fold_fix import fold_break_level
+
         # 修改可见段落的标题等级时，现有其它折叠区域保持原样。
         original = editor.textCursor()
         blocks = self._selected_blocks(editor)
 
         for block in blocks:
+            if not block.isVisible() or fold_break_level(block):
+                continue
             block_cursor = QTextCursor(block)
             block_fmt = block_cursor.blockFormat()
             block_fmt.setHeadingLevel(level)
-            if level == 0:
-                block_fmt.setTopMargin(0)
-                block_fmt.setBottomMargin(0)
-            else:
-                block_fmt.setTopMargin(8 if level == 1 else 5)
-                block_fmt.setBottomMargin(4)
+            set_spacing(block_fmt)
             block_cursor.setBlockFormat(block_fmt)
 
             # 只修改当前段落的字号和粗细，不覆盖用户自己设置的字体和颜色。
