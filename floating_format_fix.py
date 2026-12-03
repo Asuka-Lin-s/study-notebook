@@ -98,6 +98,12 @@ def _floating_init(self, *args, **kwargs):
     self.text_color_btn.setParent(toolbar)
     toolbar.addWidget(self.text_color_btn)
 
+    from paragraph_spacing import show_spacing_dialog
+    self.spacing_btn = QPushButton("间距", toolbar)
+    self.spacing_btn.setToolTip("调整段前、段后、行距；统一当前笔记的标题间距")
+    self.spacing_btn.clicked.connect(lambda: show_spacing_dialog(self))
+    toolbar.addWidget(self.spacing_btn)
+
     toolbar.addSeparator()
     self.fold_btn.setParent(toolbar)
     toolbar.addWidget(self.fold_btn)
